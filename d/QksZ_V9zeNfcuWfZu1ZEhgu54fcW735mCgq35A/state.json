@@ -1,0 +1,68 @@
+{
+  "ts": 1797613116.2357953,
+  "mode": "PAPER",
+  "balance": 36.0,
+  "free_cash": 36.0,
+  "today_pct": 0.0,
+  "multiplier": 1.0,
+  "desk": {
+    "state": "paused",
+    "mode": "PAPER",
+    "plan": "B",
+    "copy_only": true,
+    "copy_enabled": false,
+    "buys_paused": false,
+    "holding": false,
+    "open_count": 0,
+    "copy_list_count": 10,
+    "wallets_date": "2026-12-18T16:52:47.629267+00:00",
+    "emergency_stop": false,
+    "rpc_label": "publicnode",
+    "balance": 36.0,
+    "free_cash": 36.0,
+    "today_pct": 0.0,
+    "multiplier": 1.0,
+    "started_at": null,
+    "ts": 1797613116.2357635,
+    "night_halted": false,
+    "night_halt_reason": null,
+    "paused_bots": []
+  },
+  "desk_state": "paused",
+  "bots": [
+    {
+      "name": "scanner",
+      "color": "#64d2ff",
+      "paused": true,
+      "heartbeat": 1797613114.5700758
+    },
+    {
+      "name": "analyst",
+      "color": "#ffd60a",
+      "paused": false,
+      "heartbeat": 1797613114.5494442
+    },
+    {
+      "name": "brain",
+      "color": "#bf5af2",
+      "paused": false,
+      "heartbeat": 1797613114.5496466
+    },
+    {
+      "name": "executor",
+      "color": "#00d35a",
+      "paused": false,
+      "heartbeat": 1797613114.549698
+    },
+    {
+      "name": "risk",
+      "color": "#ff6b9a",
+      "paused": false,
+      "heartbeat": 1797613111.4462159
+    }
+  ],
+  "positions": [],
+  "fomo_handle": "Razva250",
+  "profile_url": "https://fomo.family/profile/Razva250?source=share_link&r=Razva250",
+  "signup_url": "https://fomo.family/r/Razva250"
+}

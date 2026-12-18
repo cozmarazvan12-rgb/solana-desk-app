@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#000000" />
+  <title>Grok Bot Desk</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <header class="navbar">
+    <button class="nav-btn avatar-btn" id="avatarBtn" aria-label="Account">G</button>
+    <div class="nav-title">Grok Bot ›</div>
+    <div class="nav-actions">
+      <button class="nav-btn" id="searchBtn" aria-label="Search">⌕</button>
+      <button class="nav-btn bell-btn" id="bellBtn" aria-label="Notifications">🔔</button>
+    </div>
+  </header>
+
+  <div class="offline-banner hidden" id="offlineBanner"></div>
+
+  <main class="viewport">
+    <!-- HOME TAB -->
+    <section class="tab-view active" id="tab-home">
+      <div class="balance-block">
+        <div class="balance-row">
+          <div class="balance-value tabular" id="balanceVal">$0.00</div>
+          <span class="paper-pill" id="paperPill">PAPER</span>
+        </div>
+        <div class="balance-meta tabular">
+          <span class="today-pct" id="todayPct">+0.00%</span>
+          <span class="mult-pill" id="multPill">1.00×</span>
+          <span class="desk-state-pill" id="deskStatePill">Paused</span>
+        </div>
+      </div>
+
+      <div class="chart-wrap">
+        <canvas id="balanceChart"></canvas>
+      </div>
+      <div class="range-bar" id="rangeBar">
+        <button class="range-btn active" data-range="LIVE">LIVE</button>
+        <button class="range-btn" data-range="1H">1H</button>
+        <button class="range-btn" data-range="4H">4H</button>
+        <button class="range-btn" data-range="1D">1D</button>
+        <button class="range-btn" data-range="1W">1W</button>
+        <button class="range-btn" data-range="ALL">ALL</button>
+      </div>
+
+      <div class="card live-screen-card" id="liveScreenCard">
+        <div class="live-screen-frame">
+          <div class="live-badge"><span class="dot grey" id="liveDot"></span><span id="liveLabel">Last frame --</span></div>
+          <div class="lane-badge" id="laneBadge">Idle</div>
+          <img id="liveImg" alt="Live screen" class="hidden" />
+          <div class="empty-screen" id="emptyScreen">Waiting for the first trade</div>
+        </div>
+        <div class="live-footer" id="liveFooter">Desk ready · PAPER mode</div>
+      </div>
+
+      <div class="section-header">
+        <span>Bots · <span id="botsRunningCount">5</span> running</span>
+      </div>
+      <div class="bots-carousel" id="botsCarousel"></div>
+
+      <div class="section-header">
+        <span>Open Positions</span>
+      </div>
+      <div class="list-card" id="openPositionsList">
+        <div class="empty-row">Waiting for the first trade</div>
+      </div>
+
+      <div class="section-header">
+        <span>Activity</span>
+        <button class="link-btn" data-goto="activity">See all</button>
+      </div>
+      <div class="list-card" id="homeActivityList">
+        <div class="empty-row">Nothing yet tonight</div>
+      </div>
+    </section>
+
+    <!-- BOTS TAB -->
+    <section class="tab-view" id="tab-bots">
+      <div class="section-header"><span>Desk Bots</span></div>
+      <div id="botsFullList"></div>
+    </section>
+
+    <!-- ACTIVITY TAB -->
+    <section class="tab-view" id="tab-activity">
+      <div class="section-header"><span>Activity</span></div>
+      <div class="list-card" id="fullActivityList">
+        <div class="empty-row">Nothing yet tonight</div>
+      </div>
+    </section>
+
+    <!-- ACCOUNT TAB -->
+    <section class="tab-view" id="tab-account">
+      <div class="section-header"><span>Account</span></div>
+      <div class="card account-card">
+        <div class="kv-row"><span>FOMO Handle</span><strong id="accHandle">--</strong></div>
+        <div class="kv-row"><span>Mode</span><strong id="accMode">PAPER</strong></div>
+        <div class="kv-row"><span>Free Cash</span><strong class="tabular" id="accCash">$0.00</strong></div>
+        <div class="kv-row"><span>Plan</span><strong id="accPlan">B</strong></div>
+      </div>
+      <div class="section-header"><span>Copy Picks</span></div>
+      <div class="list-card" id="copyPicksList">
+        <div class="empty-row">No copy picks yet</div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tab-bar">
+    <button class="tab-btn active" data-tab="home">Home</button>
+    <button class="tab-btn" data-tab="bots">Bots</button>
+    <button class="tab-btn" data-tab="activity">Activity</button>
+    <button class="tab-btn" data-tab="account">Account</button>
+  </nav>
+
+  <script src="chart.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
