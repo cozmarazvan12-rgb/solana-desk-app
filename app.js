@@ -340,7 +340,9 @@
     let h = sparkHist.get(key);
     const baseSig = base.join(",");
     if (!h) {
-      h = { base: baseSig, pts: base.slice() };
+      // older snapshots without "spark": start the line at the entry price
+      const e0 = num(p.entry_price);
+      h = { base: baseSig, pts: base.length ? base.slice() : (e0 > 0 ? [e0] : []) };
       sparkHist.set(key, h);
     } else if (baseSig && baseSig !== h.base) {
       // server history advanced: adopt it, then keep any newer live ticks that came after
