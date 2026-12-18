@@ -1,13 +1,15 @@
-/* Solana Desk iPhone PWA client v2.0.1
+/* Solana Desk iPhone PWA client v2.0.2 (Helius fast lane, rAF-coalesced rendering)
    - zero-cache live lane: ntfy.sh SSE stream (+ initial poll) derived from the #d= path
    - live.json fast lane fallback (GitHub), picks whichever snapshot is newest
-   - DexScreener live prices (every ~2s while visible)
+   - DexScreener live prices (every ~1s while visible, backed off while hidden)
+   - v2.0.2 fluidity: renders coalesced with requestAnimationFrame, lists patched only when
+     their HTML changed, renders deferred while the page is scrolling / chart is touched
    - Copy tab (Coins / Profit / Copy list), Home "My Coins"
    - Telegram control (Start / Pause / Sell now by mint)
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.1";
+  const APP_VERSION = "2.0.2";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -292,6 +294,18 @@
   }
 
   // ---------------- rendering ----------------
+  // v2.0.2: only touch the DOM when the generated HTML actually changed, so live ticks
+  // that do not alter a list keep its nodes (and any in-progress tap) intact.
+  function setHTML(el, html) {
+    if (!el) return;
+    if (el.__deskHtml === html) return;
+    el.__deskHtml = html;
+    el.innerHTML = html;
+  }
+  function setText(el, text) {
+    if (el && el.textContent !== text) el.textContent = text;
+  }
+
   function tgLink(cmd) { return "https://t.me/" + TG_BOT + "?text=" + encodeURIComponent(cmd); }
 
   function tgButton(label, cmd, cls) {
@@ -302,16 +316,16 @@
   function renderControl(v) {
     const running = v.deskState === "running";
     $("ctrlDot").className = "dot " + (running ? "green" : "grey");
-    $("ctrlTitle").textContent = running ? "Desk running" : "Desk paused";
+    setText($("ctrlTitle"), running ? "Desk running" : "Desk paused");
     const hold = !running && v.desk && v.desk.buys_paused && v.desk.copy_enabled;
-    $("ctrlSub").textContent = v.mode + (hold ? " · hold" : "") + " · " + v.open.length + " open";
+    setText($("ctrlSub"), v.mode + (hold ? " · hold" : "") + " · " + v.open.length + " open");
     const box = $("ctrlActions");
     const html = running
       ? '<div class="tg-pair">' + tgButton("Pause · hold", "pause desk hold", "warn") + "</div>" +
         '<div class="tg-pair">' + tgButton("Pause · sell all", "pause desk sell_all", "danger") + "</div>"
       : '<div class="tg-pair">' + tgButton("Start desk", "start desk", "primary") + "</div>" +
         (v.open.length ? '<div class="tg-pair">' + tgButton("Pause · sell all", "pause desk sell_all", "danger") + "</div>" : "");
-    if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+    setHTML(box, html);
   }
 
   function openRow(p, withSell) {
@@ -355,26 +369,26 @@
       ["Closed trades", String(num(pr.closed_trades)), null],
       ["Open trades", String(v.open.length), null],
     ];
-    $("profitGrid").innerHTML = cells.map((c) =>
+    setHTML($("profitGrid"), cells.map((c) =>
       '<div class="profit-cell"><div class="row-sub">' + c[0] + '</div><div class="profit-val tabular"' +
-      (c[2] === null ? "" : ' style="color:' + (c[2] >= 0 ? "#00d35a" : "#ff453a") + '"') + ">" + c[1] + "</div></div>").join("");
+      (c[2] === null ? "" : ' style="color:' + (c[2] >= 0 ? "#00d35a" : "#ff453a") + '"') + ">" + c[1] + "</div></div>").join(""));
     const by = Array.isArray(pr.by_trader) ? pr.by_trader : [];
-    $("profitByTrader").innerHTML = !by.length
+    setHTML($("profitByTrader"), !by.length
       ? '<div class="empty-row">No copy trades yet</div>'
       : by.map((b) => {
           const tot = num(b.realized_usd) + num(b.unrealized_usd);
           return '<div class="list-row"><div><div class="row-title">' + esc(cleanLabel(b.trader) || "desk") + "</div>" +
             '<div class="row-sub">' + num(b.trades) + " trades · " + num(b.wins) + " wins · realized " + signedUsd(b.realized_usd) + "</div></div>" +
             '<div class="row-val tabular" style="color:' + (tot >= 0 ? "#00d35a" : "#ff453a") + '">' + signedUsd(tot) + "</div></div>";
-        }).join("");
+        }).join(""));
   }
 
   function renderCopyList(v) {
     const list = v.copyList;
-    $("copyListCount").textContent = String(list.length);
+    setText($("copyListCount"), String(list.length));
     const wd = v.desk && v.desk.wallets_date ? String(v.desk.wallets_date) : "";
-    $("copyListDate").textContent = wd ? "updated " + timeFmt.format(new Date(wd)) : "";
-    $("copyListEl").innerHTML = !list.length
+    setText($("copyListDate"), wd ? "updated " + timeFmt.format(new Date(wd)) : "");
+    setHTML($("copyListEl"), !list.length
       ? '<div class="empty-row">No traders yet</div>'
       : list.map((t) => {
           const kept = !!t.kept;
@@ -383,7 +397,7 @@
           return '<div class="list-row"><div><div class="row-title">' + (t.rank ? "#" + esc(t.rank) + " " : "") + esc(cleanLabel(t.name) || shortMint(t.address)) + "</div>" +
             '<div class="row-sub">' + esc(shortMint(t.address)) + (wl ? " · " + wl : "") + "</div></div>" +
             '<div class="row-val tabular"><div>' + esc(pnl) + '</div><span class="badge ' + (kept ? "kept" : "top") + '">' + (kept ? "Kept" : "Top 10") + "</span></div></div>";
-        }).join("");
+        }).join(""));
   }
 
   function renderActivity() {
@@ -394,8 +408,8 @@
           '<div class="list-row"><div><div class="row-title">' + esc(cleanLabel(r.title) || cleanLabel(r.kind) || "Update") + '</div><div class="row-sub">' +
           esc(r.subtitle || "") + (r.ts ? " · " + esc(timeFmt.format(num(r.ts) * 1000)) : "") + '</div></div><div class="row-val tabular">' +
           esc(r.value || "") + "</div></div>").join("");
-    $("homeActivityList").innerHTML = html(act.slice(0, 5));
-    $("fullActivityList").innerHTML = html(act);
+    setHTML($("homeActivityList"), html(act.slice(0, 5)));
+    setHTML($("fullActivityList"), html(act));
   }
 
   function render() {
@@ -409,29 +423,38 @@
     const startBal = v.mult > 0 ? v.equity / v.mult : 0;
     if (startBal > 0) pct = ((eq - startBal) / startBal) * 100;
     const pctEl = $("todayPct");
-    pctEl.textContent = (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%";
+    setText(pctEl, (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%");
     pctEl.classList.toggle("neg", pct < 0);
-    $("multPill").textContent = v.mult.toFixed(2) + "×";
-    $("deskStatePill").textContent = v.deskState === "running" ? "Running" : "Paused";
+    setText($("multPill"), v.mult.toFixed(2) + "×");
+    setText($("deskStatePill"), v.deskState === "running" ? "Running" : "Paused");
     $("paperPill").classList.toggle("hidden", v.mode !== "PAPER");
     $("livePxPill").classList.toggle("hidden", !(v.open.length && Date.now() - state.dexOkAt < 10000));
 
     const s = state.stateDoc || v.doc;
-    $("accHandle").textContent = s.fomo_handle || "--";
-    $("accMode").textContent = v.mode;
-    $("accCash").textContent = usd(v.cash);
-    $("accPlan").textContent = (v.desk && v.desk.plan) || "B";
+    setText($("accHandle"), s.fomo_handle || "--");
+    setText($("accMode"), v.mode);
+    setText($("accCash"), usd(v.cash));
+    setText($("accPlan"), (v.desk && v.desk.plan) || "B");
+    // v2.0.2 metadata only (no visible change): active RPC provider label + Telegram trade alerts status
+    const meta = $("tab-account");
+    if (meta) {
+      const rpc = cleanLabel(pick(v.doc, freshest().other, "rpc")) || cleanLabel(v.desk && v.desk.rpc_label);
+      if (rpc && /^[a-z_]{2,16}$/.test(rpc)) meta.dataset.rpc = rpc; else delete meta.dataset.rpc;
+      const ta = pick(v.doc, freshest().other, "telegram_trade_alerts");
+      if (ta && typeof ta === "object" && ta.status) meta.dataset.tgTradeAlerts = String(ta.status).slice(0, 20);
+      else delete meta.dataset.tgTradeAlerts;
+    }
 
     renderControl(v);
 
     // Home: My Coins (open only)
-    $("myCoinsCount").textContent = String(v.open.length);
-    $("myCoinsList").innerHTML = v.open.length ? v.open.map((p) => openRow(p, true)).join("") : '<div class="empty-row">No open positions</div>';
+    setText($("myCoinsCount"), String(v.open.length));
+    setHTML($("myCoinsList"), v.open.length ? v.open.map((p) => openRow(p, true)).join("") : '<div class="empty-row">No open positions</div>');
 
     // Copy -> Coins
-    $("copyOpenCount").textContent = String(v.open.length);
-    $("copyOpenList").innerHTML = v.open.length ? v.open.map((p) => openRow(p, true)).join("") : '<div class="empty-row">No open positions</div>';
-    $("copySoldList").innerHTML = v.sold.length ? v.sold.map(soldRow).join("") : '<div class="empty-row">No sold coins yet</div>';
+    setText($("copyOpenCount"), String(v.open.length));
+    setHTML($("copyOpenList"), v.open.length ? v.open.map((p) => openRow(p, true)).join("") : '<div class="empty-row">No open positions</div>');
+    setHTML($("copySoldList"), v.sold.length ? v.sold.map(soldRow).join("") : '<div class="empty-row">No sold coins yet</div>');
 
     renderProfit(v);
     renderCopyList(v);
@@ -442,8 +465,42 @@
     else if (!v.open.length) window.DeskChart.setLiveValue(v.equity);
   }
 
+  // ---------------- v2.0.2 render scheduler ----------------
+  // Incoming SSE messages, ntfy polls, GitHub polls and DexScreener prices can all land
+  // within the same frame. They now mark the view dirty and render once per animation
+  // frame; while the user is scrolling or touching the chart the render waits until idle.
+  const ui = { raf: 0, dirty: false, scrolling: false, scrollTimer: null, lastRenderAt: 0 };
+  const raf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : (fn) => setTimeout(fn, 16);
+
+  function chartBusy() {
+    try { return !!(window.DeskChart && window.DeskChart.isInteracting && window.DeskChart.isInteracting()); } catch (_) { return false; }
+  }
+  function flushRender() {
+    ui.raf = 0;
+    if (!ui.dirty) return;
+    if (document.hidden) return;               // render once on resume instead
+    if (ui.scrolling || chartBusy()) {
+      // wait for idle without spinning animation frames
+      clearTimeout(ui.idleTimer);
+      ui.idleTimer = setTimeout(() => { ui.idleTimer = null; if (ui.dirty && !ui.raf) ui.raf = raf(flushRender); }, 120);
+      return;
+    }
+    ui.dirty = false;
+    ui.lastRenderAt = Date.now();
+    render();
+  }
+  function scheduleRender() {
+    ui.dirty = true;
+    if (!ui.raf) ui.raf = raf(flushRender);
+  }
+  window.addEventListener("scroll", () => {
+    ui.scrolling = true;
+    clearTimeout(ui.scrollTimer);
+    ui.scrollTimer = setTimeout(() => { ui.scrolling = false; if (ui.dirty) scheduleRender(); }, 140);
+  }, { passive: true });
+
   // ---------------- polling ----------------
-  const busy = { poll: false, live: false, dex: false };
+  const busy = { poll: false, live: false, dex: false, ntfy: false };
 
   async function poll() {
     if (busy.poll) return;
@@ -472,7 +529,7 @@
         return;
       }
       setOffline("");
-      render();
+      scheduleRender();
     } catch (err) {
       if (!state.liveDoc) setOffline("Desk offline · retrying…");
     } finally {
@@ -491,7 +548,7 @@
     state.liveArrivedAt = Date.now();
     if (Array.isArray(live.chart_points)) window.DeskChart.mergeRecent(live.chart_points);
     setOffline("");
-    render();
+    scheduleRender();
     return true;
   }
 
@@ -575,7 +632,8 @@
   }
 
   async function pollNtfyOnce() {
-    if (!lane.topic) return;
+    if (!lane.topic || busy.ntfy) return;
+    busy.ntfy = true;
     try {
       const r = await fetchT(NTFY_BASE + "/" + lane.topic + "/json?poll=1&since=10m", { cache: "no-store" });
       if (!r.ok) return;
@@ -588,6 +646,7 @@
       }
       if (best) { lane.lastMsgAt = Date.now(); acceptLive(best, "ntfy-poll"); }
     } catch (_) {}
+    finally { busy.ntfy = false; }
   }
 
   function closeStream() {
@@ -597,7 +656,10 @@
 
   function connectStream() {
     if (!lane.topic || typeof EventSource === "undefined" || document.hidden) return;
+    // never stack streams: an open or still-connecting EventSource is reused
+    if (lane.es && lane.es.readyState !== 2) return;
     closeStream();
+    clearTimeout(lane.retryTimer);
     let es;
     try { es = new EventSource(NTFY_BASE + "/" + lane.topic + "/sse?since=30s"); } catch (_) { return; }
     lane.es = es;
@@ -631,12 +693,29 @@
       if (document.hidden) return;
       if (!lane.es || !lane.ok || Date.now() - lane.lastMsgAt > 45000) { pollNtfyOnce(); if (!lane.es) connectStream(); }
     }, 10000);
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) { closeStream(); }
-      else { pollNtfyOnce(); connectStream(); }
-    });
-    window.addEventListener("pageshow", () => { if (!document.hidden) { pollNtfyOnce(); if (!lane.es) connectStream(); } });
+    // resume handling lives in one place (resumeLive) so visibilitychange + pageshow
+    // firing together on iPhone cannot open two streams or double-poll.
   }
+
+  let resumeTimer = null;
+  function resumeLive() {
+    if (document.hidden) return;
+    clearTimeout(resumeTimer);
+    resumeTimer = setTimeout(() => {
+      if (document.hidden) return;
+      pollNtfyOnce();
+      connectStream();
+      // let the stream deliver first; refresh fallbacks on the next frames, not synchronously
+      raf(() => { pollLiveFast(); pollDex(); });
+      setTimeout(() => { if (!document.hidden) poll(); }, 300);
+      if (ui.dirty) scheduleRender();
+    }, 50);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { closeStream(); }
+    else resumeLive();
+  });
+  window.addEventListener("pageshow", () => { if (!document.hidden && !lane.es) resumeLive(); });
 
   async function pollDex() {
     if (document.hidden || busy.dex) return;
@@ -663,9 +742,15 @@
         }
       }
       if (Object.keys(best).length) {
+        let changed = false;
+        for (const m of Object.keys(best)) {
+          const prev = state.dex[m];
+          if (!prev || prev.price !== best[m].price || prev.symbol !== best[m].symbol) changed = true;
+        }
+        const wasStale = Date.now() - state.dexOkAt >= 10000;
         Object.assign(state.dex, best);
         state.dexOkAt = Date.now();
-        render();
+        if (changed || wasStale) scheduleRender();
       }
     } catch (_) {}
     finally { busy.dex = false; }
@@ -756,13 +841,23 @@
   } else {
     poll();
     pollLiveFast();
-    setInterval(poll, 15000);
     startLiveLane();
-    setInterval(pollLiveFast, 4000);
-    setInterval(pollDex, 2000);
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) { poll(); pollLiveFast(); pollDex(); }
-    });
+    // v2.0.2 self-scheduling loops (one timer each, never stacked):
+    //  - full snapshots every 15s visible / 60s hidden
+    //  - GitHub live.json fallback every 4s while the ntfy lane is healthy (it is ignored then),
+    //    every 2s when ntfy is silent, 20s while hidden
+    //  - DexScreener prices every 1s visible / 15s hidden
+    const laneHealthy = () => lane.topic && lane.lastMsgAt && Date.now() - lane.lastMsgAt < 45000;
+    const loop = (fn, delayFn) => {
+      const tick = async () => {
+        try { await fn(); } catch (_) {}
+        setTimeout(tick, delayFn());
+      };
+      setTimeout(tick, delayFn());
+    };
+    loop(poll, () => (document.hidden ? 60000 : 15000));
+    loop(pollLiveFast, () => (document.hidden ? 20000 : (laneHealthy() ? 4000 : 2000)));
+    loop(pollDex, () => (document.hidden ? 15000 : 1000));
   }
   window.DeskApp = { version: APP_VERSION, state, view, render, lane, liveTopic, sha256Hex, sha256Fallback };
 })();

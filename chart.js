@@ -1,4 +1,4 @@
-/* Interactive DPR-aware <canvas> equity chart (v2.0.1)
+/* Interactive DPR-aware <canvas> equity chart (v2.0.2: live updates coalesced via requestAnimationFrame)
    pinch-to-zoom (>=5s window), drag-to-pan, tap&hold scrub callout,
    double-tap / Reset zoom, intervals LIVE/1H/4H/1D/1W/ALL, buy/sell markers,
    live-moving last point. Times shown in Europe/Bucharest. */
@@ -82,12 +82,31 @@ window.DeskChart = (function () {
   function resize() {
     const c = st.canvas;
     st.dpr = window.devicePixelRatio || 1;
-    const r = c.getBoundingClientRect();
+    // use the cached CSS size when known: reading layout on every live tick forces reflow
+    const r = (st.w && st.h && !st.needsMeasure) ? { width: st.w, height: st.h } : c.getBoundingClientRect();
+    st.needsMeasure = false;
     st.w = Math.max(10, Math.floor(r.width));
     st.h = Math.max(10, Math.floor(r.height));
     const pw = Math.round(st.w * st.dpr), ph = Math.round(st.h * st.dpr);
     if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
   }
+
+  // v2.0.2: data-driven redraws (live tail, new points) are coalesced into one draw per
+  // animation frame and postponed while the user drags / pinches / scrubs the chart.
+  // Gesture-driven draws still call draw() directly so touch stays responsive.
+  const rq = { raf: 0, touching: false, pending: false };
+  const raf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : (fn) => setTimeout(fn, 16);
+  function requestDraw() {
+    if (rq.raf) return;
+    rq.raf = raf(() => {
+      rq.raf = 0;
+      // postponed: onEnd / visibility resume calls requestDraw() again
+      if (rq.touching || document.hidden) { rq.pending = true; return; }
+      rq.pending = false;
+      draw();
+    });
+  }
+  function isInteracting() { return rq.touching || g.scrubbing || g.panning || !!g.pinch; }
 
   function draw() {
     if (!st.canvas) return;
@@ -268,6 +287,7 @@ window.DeskChart = (function () {
   function clearHold() { if (g.holdTimer) { clearTimeout(g.holdTimer); g.holdTimer = null; } }
 
   function onStart(e) {
+    rq.touching = true;
     const ts = e.touches;
     g.touches = ts.length;
     g.moved = false;
@@ -356,6 +376,7 @@ window.DeskChart = (function () {
   }
 
   function onEnd(e) {
+    if (!e.touches || e.touches.length === 0) { rq.touching = false; if (rq.pending) requestDraw(); }
     clearHold();
     if (g.scrubbing) {
       g.scrubbing = false;
@@ -414,15 +435,15 @@ window.DeskChart = (function () {
     canvas.addEventListener("gesturestart", (e) => e.preventDefault());
     mouseBridge();
     if (st.resetBtn) st.resetBtn.addEventListener("click", resetZoom);
-    window.addEventListener("resize", draw);
-    window.addEventListener("orientationchange", () => setTimeout(draw, 200));
+    window.addEventListener("resize", () => { st.needsMeasure = true; requestDraw(); });
+    window.addEventListener("orientationchange", () => setTimeout(() => { st.needsMeasure = true; draw(); }, 200));
   }
 
   function setData(points, marks) {
     st.points = (points || []).map((p) => ({ ts: Number(p.ts), value: Number(p.value) })).filter((p) => isFinite(p.ts) && isFinite(p.value)).sort((a, b) => a.ts - b.ts);
     st.marks = (marks || []).filter((m) => isFinite(Number(m.ts)));
     if (st.liveTail && st.points.length && st.liveTail.ts < st.points[st.points.length - 1].ts) st.liveTail = null;
-    draw();
+    requestDraw();
   }
 
   function mergeRecent(points) {
@@ -433,7 +454,7 @@ window.DeskChart = (function () {
       if (isFinite(q.ts) && isFinite(q.value)) map.set(Math.round(q.ts * 10), q);
     }
     st.points = Array.from(map.values()).sort((a, b) => a.ts - b.ts);
-    draw();
+    requestDraw();
   }
 
   function setRange(r) {
@@ -447,11 +468,11 @@ window.DeskChart = (function () {
     value = Number(value);
     if (!isFinite(value)) return;
     st.liveTail = { ts: ts ? Number(ts) : nowS(), value };
-    draw();
+    requestDraw();
   }
 
   // legacy helper
   function drawLegacy(canvas, points, marks) { mount(canvas); setData(points, marks); }
 
-  return { mount, setData, mergeRecent, setRange, setLiveValue, resetZoom, draw: drawLegacy, redraw: draw, _st: st };
+  return { mount, setData, mergeRecent, setRange, setLiveValue, resetZoom, draw: drawLegacy, redraw: requestDraw, isInteracting, _st: st };
 })();
