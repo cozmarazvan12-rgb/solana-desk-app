@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Desk" />
   <meta name="theme-color" content="#000000" />
   <title>Grok Bot Desk</title>
   <link rel="manifest" href="manifest.json" />
@@ -12,11 +14,23 @@
   <link rel="stylesheet" href="app.css" />
 </head>
 <body>
+  <!-- Onboarding: shown only when no #d= link and nothing saved -->
+  <div class="onboard hidden" id="onboard">
+    <div class="onboard-card">
+      <div class="onboard-icon">📈</div>
+      <h1>Connect your desk</h1>
+      <p>Paste the private app link from Telegram once. It stays saved on this phone.</p>
+      <input id="onboardInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/solana-desk-app/#d=…" />
+      <button id="onboardBtn" class="btn primary">Connect</button>
+      <div class="onboard-err hidden" id="onboardErr">That doesn't look like your private link. Paste the full link from Telegram.</div>
+    </div>
+  </div>
+
   <header class="navbar">
     <button class="nav-btn avatar-btn" id="avatarBtn" aria-label="Account">G</button>
     <div class="nav-title">Grok Bot ›</div>
     <div class="nav-actions">
-      <button class="nav-btn" id="searchBtn" aria-label="Search">⌕</button>
+      <span class="ver-pill" id="verPill">v2.0.0</span>
       <button class="nav-btn bell-btn" id="bellBtn" aria-label="Notifications">🔔</button>
     </div>
   </header>
@@ -28,18 +42,21 @@
     <section class="tab-view active" id="tab-home">
       <div class="balance-block">
         <div class="balance-row">
-          <div class="balance-value tabular" id="balanceVal">$0.00</div>
+          <div class="balance-value tabular odometer" id="balanceVal" aria-live="polite">$0.00</div>
           <span class="paper-pill" id="paperPill">PAPER</span>
         </div>
         <div class="balance-meta tabular">
           <span class="today-pct" id="todayPct">+0.00%</span>
           <span class="mult-pill" id="multPill">1.00×</span>
           <span class="desk-state-pill" id="deskStatePill">Paused</span>
+          <span class="live-px-pill hidden" id="livePxPill">● live prices</span>
         </div>
       </div>
 
-      <div class="chart-wrap">
+      <div class="chart-wrap" id="chartWrap">
         <canvas id="balanceChart"></canvas>
+        <button class="reset-zoom hidden" id="resetZoomBtn" type="button">Reset zoom</button>
+        <div class="chart-callout hidden" id="chartCallout"></div>
       </div>
       <div class="range-bar" id="rangeBar">
         <button class="range-btn active" data-range="LIVE">LIVE</button>
@@ -50,26 +67,22 @@
         <button class="range-btn" data-range="ALL">ALL</button>
       </div>
 
-      <div class="card live-screen-card" id="liveScreenCard">
-        <div class="live-screen-frame">
-          <div class="live-badge"><span class="dot grey" id="liveDot"></span><span id="liveLabel">Last frame --</span></div>
-          <div class="lane-badge" id="laneBadge">Idle</div>
-          <img id="liveImg" alt="Live screen" class="hidden" />
-          <div class="empty-screen" id="emptyScreen">Waiting for the first trade</div>
+      <!-- Start / Pause control via Telegram -->
+      <div class="card control-card" id="controlCard">
+        <div class="control-head">
+          <span class="dot grey" id="ctrlDot"></span>
+          <span class="control-title" id="ctrlTitle">Desk paused</span>
+          <span class="control-sub" id="ctrlSub">PAPER</span>
         </div>
-        <div class="live-footer" id="liveFooter">Desk ready · PAPER mode</div>
+        <div class="control-actions" id="ctrlActions"></div>
+        <div class="control-hint">Opens @Razz250_bot with the command ready — just tap Send.</div>
       </div>
 
       <div class="section-header">
-        <span>Bots · <span id="botsRunningCount">5</span> running</span>
+        <span>My Coins · <span id="myCoinsCount">0</span></span>
       </div>
-      <div class="bots-carousel" id="botsCarousel"></div>
-
-      <div class="section-header">
-        <span>Open Positions</span>
-      </div>
-      <div class="list-card" id="openPositionsList">
-        <div class="empty-row">Waiting for the first trade</div>
+      <div class="list-card" id="myCoinsList">
+        <div class="empty-row">No open positions</div>
       </div>
 
       <div class="section-header">
@@ -81,10 +94,32 @@
       </div>
     </section>
 
-    <!-- BOTS TAB -->
-    <section class="tab-view" id="tab-bots">
-      <div class="section-header"><span>Desk Bots</span></div>
-      <div id="botsFullList"></div>
+    <!-- COPY TAB -->
+    <section class="tab-view" id="tab-copy">
+      <div class="section-header"><span>Copy</span></div>
+      <div class="seg" id="copySeg">
+        <button class="seg-btn active" data-seg="coins">Coins</button>
+        <button class="seg-btn" data-seg="profit">Profit</button>
+        <button class="seg-btn" data-seg="list">Copy list</button>
+      </div>
+
+      <div class="seg-view active" id="seg-coins">
+        <div class="section-header small"><span>Open · <span id="copyOpenCount">0</span></span></div>
+        <div class="list-card" id="copyOpenList"><div class="empty-row">No open positions</div></div>
+        <div class="section-header small"><span>Sold / history</span></div>
+        <div class="list-card" id="copySoldList"><div class="empty-row">No sold coins yet</div></div>
+      </div>
+
+      <div class="seg-view" id="seg-profit">
+        <div class="profit-grid" id="profitGrid"></div>
+        <div class="section-header small"><span>By copied trader</span></div>
+        <div class="list-card" id="profitByTrader"><div class="empty-row">No copy trades yet</div></div>
+      </div>
+
+      <div class="seg-view" id="seg-list">
+        <div class="section-header small"><span>Tracked traders · <span id="copyListCount">0</span></span><span class="row-sub" id="copyListDate"></span></div>
+        <div class="list-card" id="copyListEl"><div class="empty-row">No traders yet</div></div>
+      </div>
     </section>
 
     <!-- ACTIVITY TAB -->
@@ -103,6 +138,7 @@
         <div class="kv-row"><span>Mode</span><strong id="accMode">PAPER</strong></div>
         <div class="kv-row"><span>Free Cash</span><strong class="tabular" id="accCash">$0.00</strong></div>
         <div class="kv-row"><span>Plan</span><strong id="accPlan">B</strong></div>
+        <div class="kv-row"><span>App version</span><strong id="accVer">2.0.0</strong></div>
       </div>
       <div class="section-header"><span>Copy Picks</span></div>
       <div class="list-card" id="copyPicksList">
@@ -113,10 +149,12 @@
 
   <nav class="tab-bar">
     <button class="tab-btn active" data-tab="home">Home</button>
-    <button class="tab-btn" data-tab="bots">Bots</button>
+    <button class="tab-btn" data-tab="copy">Copy</button>
     <button class="tab-btn" data-tab="activity">Activity</button>
     <button class="tab-btn" data-tab="account">Account</button>
   </nav>
+
+  <div class="toast hidden" id="toast"></div>
 
   <script src="chart.js"></script>
   <script src="app.js"></script>
