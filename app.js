@@ -503,14 +503,18 @@
       const base = dataBase();
       if (base) live = await fetchJsonAny([dataBase("data") + "/live.json", dataBase("live") + "/live.json", base + "/live.json"]);
       else if (localStorage.getItem(LS_TOKEN)) live = await apiGet("/api/live");
-      acceptLive(live, "github");
+      // While the zero-cache ntfy lane is healthy, ignore the CDN-cached GitHub copy
+      // (it can be minutes old). Use it only as a fallback when ntfy is silent.
+      const ntfyFresh = lane.topic && lane.lastMsgAt && Date.now() - lane.lastMsgAt < 45000;
+      const waitingForNtfy = lane.topic && !lane.failed && Date.now() - lane.startedAt < 6000;
+      if (!ntfyFresh && !waitingForNtfy) acceptLive(live, "github");
     } catch (_) {}
     finally { busy.live = false; }
   }
 
   // ---------------- v2.0.1 zero-cache live lane (ntfy.sh SSE) ----------------
   const NTFY_BASE = "https://ntfy.sh";
-  const lane = { topic: "", es: null, ok: false, lastMsgAt: 0, retry: 0, retryTimer: null };
+  const lane = { topic: "", es: null, ok: false, lastMsgAt: 0, retry: 0, retryTimer: null, startedAt: Date.now(), failed: false };
 
   async function sha256Hex(text) {
     if (window.crypto && crypto.subtle && window.TextEncoder) {
