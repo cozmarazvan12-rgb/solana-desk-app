@@ -1,6 +1,6 @@
-/* Service worker v2.0.3 - network-first with a timeout, offline fallback from cache.
+/* Service worker v2.0.4 - network-first with a timeout, offline fallback from cache.
    Never blocks boot on a slow network, never caches cross-origin data (GitHub / ntfy / DexScreener). */
-const CACHE = "desk-app-v2.0.3";
+const CACHE = "desk-app-v2.0.4";
 const SHELL = ["./"];
 const NET_TIMEOUT_MS = 6000;
 
@@ -51,6 +51,8 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // live data always goes straight to the network
+  // v2.0.4: same-origin data snapshots (/d/...) and any JSON are never cached or served from cache
+  if (url.pathname.indexOf("/d/") >= 0 || /\.json$/i.test(url.pathname) || url.pathname.indexOf("/api/") >= 0) return;
   e.respondWith(networkFirst(req));
 });
 

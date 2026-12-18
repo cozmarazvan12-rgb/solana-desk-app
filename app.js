@@ -1,4 +1,5 @@
-/* Solana Desk iPhone PWA client v2.0.3 (MyCoins sparklines, desk status badge, Helius fast lane, rAF-coalesced rendering)
+/* Solana Desk iPhone PWA client v2.0.4 (inline ntfy snapshots, fresh resume, no stale same-origin fallback)
+   v2.0.3 (MyCoins sparklines, desk status badge, Helius fast lane, rAF-coalesced rendering)
    - zero-cache live lane: ntfy.sh SSE stream (+ initial poll) derived from the #d= path
    - live.json fast lane fallback (GitHub), picks whichever snapshot is newest
    - DexScreener live prices (every ~1s while visible, backed off while hidden)
@@ -9,7 +10,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.3";
+  const APP_VERSION = "2.0.4";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -171,6 +172,11 @@
   }
 
   function pick(doc, other, key) {
+    if (doc && Array.isArray(doc.ntfy_trimmed) && doc.ntfy_trimmed.indexOf(key) >= 0 && other && other[key] !== undefined) {
+      // v2.0.4: trimmed ntfy snapshot dropped this bulky field; use the other snapshot's copy
+      // unless the other snapshot is older and this is the sold list of a newer trade.
+      return other[key];
+    }
     if (doc && doc[key] !== undefined) return doc[key];
     if (other && other[key] !== undefined) return other[key];
     return undefined;
@@ -202,7 +208,11 @@
       if (sp && p.opened_at !== undefined && num(sp.closed_at) >= num(p.opened_at)) return false;
       return true;
     });
-    const profit = pick(doc, other, "profit") || (other && other.profit) || null;
+    let profit = pick(doc, other, "profit") || (other && other.profit) || null;
+    if (profit && Array.isArray(doc && doc.ntfy_trimmed) && doc.ntfy_trimmed.indexOf("profit_by_trader") >= 0 &&
+        !Array.isArray(profit.by_trader) && other && other.profit && Array.isArray(other.profit.by_trader)) {
+      profit = Object.assign({}, profit, { by_trader: other.profit.by_trader });
+    }
     const copyList = pick(doc, other, "copy_list") || (other && other.copy_list) || [];
     const cash = num(pick(doc, other, "cash_usd") !== undefined ? pick(doc, other, "cash_usd") : pick(doc, other, "free_cash"));
     const equity = num(pick(doc, other, "equity_usd") !== undefined ? pick(doc, other, "equity_usd") : pick(doc, other, "balance"));
@@ -594,9 +604,9 @@
       if (base) {
         const remote = dataBase("data");
         const [st, ch, act] = await Promise.all([
-          fetchJsonAny([remote + "/state.json", base + "/state.json"]),
-          fetchJsonAny([remote + "/chart.json", base + "/chart.json"]),
-          fetchJsonAny([remote + "/activity.json", base + "/activity.json"]),
+          fetchJsonAny([remote + "/state.json", dataBase("live") + "/state.json"]),
+          fetchJsonAny([remote + "/chart.json"]),
+          fetchJsonAny([remote + "/activity.json"]),
         ]);
         state.stateDoc = st;
         state.stateTs = num(st.ts);
@@ -621,9 +631,42 @@
     }
   }
 
+  // v2.0.4: expand a compact ntfy snapshot (columnar positions, duplicated open_positions
+  // omitted, Chart link / spark omitted) back into the normal live.json shape. Missing spark
+  // keeps the sparkline history already held in memory (sparkPoints), missing link is rebuilt.
+  function coinLink(mint) {
+    return "https://fomo.family/coin?address=" + encodeURIComponent(mint) + "&chainId=1399811149&r=Razva250&source=share_link";
+  }
+  function expandCompactLive(live) {
+    if (!live || typeof live !== "object") return live;
+    const trimmed = Array.isArray(live.ntfy_trimmed) ? live.ntfy_trimmed : [];
+    if (trimmed.indexOf("positions_compact") < 0) return live;
+    const out = Object.assign({}, live);
+    const cols = Array.isArray(live.positions_cols) ? live.positions_cols : null;
+    const list = Array.isArray(live.positions) ? live.positions : [];
+    out.positions = list.map((row) => {
+      let p = row;
+      if (cols && Array.isArray(row)) {
+        p = {};
+        cols.forEach((c, i) => { if (row[i] !== null && row[i] !== undefined) p[c] = row[i]; });
+      } else if (row && typeof row === "object") {
+        p = Object.assign({}, row);
+      }
+      if (p && typeof p === "object") {
+        if (p.price === undefined && p.current_price !== undefined) p.price = p.current_price;
+        if (p.qty === undefined && p.tokens !== undefined) p.qty = p.tokens;
+        if (!p.link && p.mint) p.link = coinLink(p.mint);
+      }
+      return p;
+    });
+    out.open_positions = out.positions;
+    return out;
+  }
+
   // Apply a live snapshot only if it is not older than the one already shown.
   function acceptLive(live, src) {
     if (!live || typeof live !== "object") return false;
+    live = expandCompactLive(live);
     const ts = num(live.ts);
     if (state.liveDoc && ts && ts < num(state.liveDoc.ts) - 0.001) return false;
     state.liveDoc = live;
@@ -636,19 +679,19 @@
     return true;
   }
 
-  async function pollLiveFast() {
-    if (document.hidden || busy.live) return;
+  async function pollLiveFast(force) {
+    if ((document.hidden && !force) || busy.live) return;
     busy.live = true;
     try {
       let live = null;
       const base = dataBase();
-      if (base) live = await fetchJsonAny([dataBase("data") + "/live.json", dataBase("live") + "/live.json", base + "/live.json"]);
+      if (base) live = await fetchJsonAny([dataBase("data") + "/live.json", dataBase("live") + "/live.json"]);
       else if (localStorage.getItem(LS_TOKEN)) live = await apiGet("/api/live");
       // While the zero-cache ntfy lane is healthy, ignore the CDN-cached GitHub copy
       // (it can be minutes old). Use it only as a fallback when ntfy is silent.
       const ntfyFresh = lane.topic && lane.lastMsgAt && Date.now() - lane.lastMsgAt < 45000;
       const waitingForNtfy = lane.topic && !lane.failed && Date.now() - lane.startedAt < 6000;
-      if (!ntfyFresh && !waitingForNtfy) acceptLive(live, "github");
+      if (force || (!ntfyFresh && !waitingForNtfy)) acceptLive(live, "github");
     } catch (_) {}
     finally { busy.live = false; }
   }
@@ -722,13 +765,26 @@
       const r = await fetchT(NTFY_BASE + "/" + lane.topic + "/json?poll=1&since=10m", { cache: "no-store" });
       if (!r.ok) return;
       const lines = (await r.text()).split("\n").filter(Boolean);
-      let best = null;
+      const evs = [];
       for (const line of lines) {
         let ev; try { ev = JSON.parse(line); } catch (_) { continue; }
-        const doc = await ntfyEventToLive(ev);
-        if (doc && (!best || num(doc.ts) >= num(best.ts))) best = doc;
+        if (ev && (!ev.event || ev.event === "message")) evs.push(ev);
       }
-      if (best) { lane.lastMsgAt = Date.now(); acceptLive(best, "ntfy-poll"); }
+      // v2.0.4: newest first; stop at the first decodable snapshot (at most 3 attachment downloads)
+      let best = null;
+      let tries = 0;
+      for (let i = evs.length - 1; i >= 0 && !best && tries < 3; i--) {
+        if (evs[i].attachment) tries++;
+        const doc = await ntfyEventToLive(evs[i]);
+        if (doc) best = doc;
+      }
+      if (best) {
+        lane.lastMsgAt = Date.now();
+        acceptLive(best, "ntfy-poll");
+      } else if (evs.length) {
+        // messages exist but none could be decoded: do not pretend the lane is healthy
+        lane.failed = true;
+      }
     } catch (_) {}
     finally { busy.ntfy = false; }
   }
@@ -747,12 +803,17 @@
     let es;
     try { es = new EventSource(NTFY_BASE + "/" + lane.topic + "/sse?since=30s"); } catch (_) { return; }
     lane.es = es;
-    es.onopen = () => { lane.ok = true; lane.retry = 0; };
-    es.onmessage = async (m) => {
+    lane.connectedAt = Date.now();
+    es.onopen = () => { lane.ok = true; lane.retry = 0; lane.lastKeepAt = Date.now(); };
+    es.onmessage = (m) => {
       let ev; try { ev = JSON.parse(m.data); } catch (_) { return; }
-      if (ev.event === "open" || ev.event === "keepalive") { lane.ok = true; return; }
-      const doc = await ntfyEventToLive(ev);
-      if (doc) { lane.lastMsgAt = Date.now(); lane.ok = true; acceptLive(doc, "sse"); }
+      if (ev.event === "open" || ev.event === "keepalive") { lane.ok = true; lane.lastKeepAt = Date.now(); return; }
+      // v2.0.4: serialize decoding (attachment downloads) in arrival order
+      lane.chain = (lane.chain || Promise.resolve()).then(async () => {
+        if (lane.es !== es) return;
+        const doc = await ntfyEventToLive(ev);
+        if (doc) { lane.lastMsgAt = Date.now(); lane.ok = true; lane.failed = false; acceptLive(doc, "sse"); }
+      }).catch(() => {});
     };
     es.onerror = () => {
       lane.ok = false;
@@ -787,8 +848,12 @@
     clearTimeout(resumeTimer);
     resumeTimer = setTimeout(() => {
       if (document.hidden) return;
-      pollNtfyOnce();
+      closeStream();                 // v2.0.4: never keep a possibly dead stream after background
+      clearTimeout(lane.retryTimer);
+      lane.retry = 0;
       connectStream();
+      pollNtfyOnce();
+      pollLiveFast(true);            // fresh live.json right away (acceptLive keeps the newest ts)
       // let the stream deliver first; refresh fallbacks on the next frames, not synchronously
       raf(() => { pollLiveFast(); pollDex(); });
       setTimeout(() => { if (!document.hidden) poll(); }, 300);
@@ -799,7 +864,15 @@
     if (document.hidden) { closeStream(); }
     else resumeLive();
   });
-  window.addEventListener("pageshow", () => { if (!document.hidden && !lane.es) resumeLive(); });
+  window.addEventListener("pageshow", () => { if (!document.hidden) resumeLive(); });
+  window.addEventListener("focus", () => { if (!document.hidden) resumeLive(); });
+  // v2.0.4 watchdog: iOS may suspend the SSE stream without an error. If no message or
+  // keepalive arrived for 50s while visible, reconnect cleanly and refetch.
+  setInterval(() => {
+    if (document.hidden || !lane.topic) return;
+    const last = Math.max(lane.lastMsgAt || 0, lane.lastKeepAt || 0, lane.connectedAt || 0);
+    if (lane.es && last && Date.now() - last > 50000) { resumeLive(); }
+  }, 15000);
 
   async function pollDex() {
     if (document.hidden || busy.dex) return;
