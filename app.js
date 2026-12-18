@@ -30,9 +30,29 @@
     return t ? { Authorization: "Bearer " + t } : {};
   }
 
-  function dataBase() {
+  // Step 21: snapshots live on the "data" branch, fast live.json on the "live" branch.
+  const RAW_BASE = "https://raw.githubusercontent.com/cozmarazvan12-rgb/solana-desk-app";
+
+  function dataBase(branch) {
     const d = localStorage.getItem(LS_DATA_PATH) || "";
-    return d ? "./d/" + encodeURIComponent(d) : null;
+    if (!d) return null;
+    const dp = encodeURIComponent(d);
+    return branch ? RAW_BASE + "/" + branch + "/d/" + dp : "./d/" + dp;
+  }
+
+  async function fetchJsonAny(urls) {
+    let lastErr = null;
+    for (const u of urls) {
+      if (!u) continue;
+      try {
+        const r = await fetch(u, { cache: "no-store" });
+        if (r.ok) return await r.json();
+        lastErr = new Error("HTTP " + r.status);
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || new Error("no source");
   }
 
   async function apiGet(path) {
@@ -188,10 +208,11 @@
     try {
       const base = dataBase();
       if (base) {
+        const remote = dataBase("data");
         const [st, ch, act] = await Promise.all([
-          fetch(base + "/state.json", { cache: "no-store" }).then((r) => r.json()),
-          fetch(base + "/chart.json", { cache: "no-store" }).then((r) => r.json()),
-          fetch(base + "/activity.json", { cache: "no-store" }).then((r) => r.json()),
+          fetchJsonAny([remote + "/state.json", base + "/state.json"]),
+          fetchJsonAny([remote + "/chart.json", base + "/chart.json"]),
+          fetchJsonAny([remote + "/activity.json", base + "/activity.json"]),
         ]);
         if (!state.lastStateTs || Number(st.ts || 0) >= state.lastStateTs) {
           state.snapshot = st;
@@ -224,7 +245,7 @@
     const base = dataBase();
     try {
       if (base) {
-        const live = await fetch(base + "/live.json", { cache: "no-store" }).then((r) => r.json());
+        const live = await fetchJsonAny([dataBase("live") + "/live.json", base + "/live.json"]);
         mergeLive(live);
       } else if (localStorage.getItem(LS_TOKEN)) {
         const live = await apiGet("/api/live");
