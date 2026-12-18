@@ -357,3 +357,14 @@ html, body {
   z-index: 90; background: rgba(44, 44, 46, 0.96); color: var(--text); padding: 10px 16px;
   border-radius: 999px; font-size: 13px; max-width: 90vw;
 }
+
+/* v2.0.3 MyCoins inline sparkline (sits above the right-hand PnL $ / %) */
+.spark { display: block; width: 68px; height: 18px; margin: 0 0 3px auto; overflow: visible; pointer-events: none; }
+
+/* v2.0.3 desk status badge: ACTIV · RUNNING (green) / PAUZĂ · PAUSED (amber) / OPRIT · STOPPED (red) */
+.desk-status-badge { font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; }
+.desk-status-badge.st-running { background: rgba(0, 211, 90, 0.18); color: var(--green); }
+.desk-status-badge.st-paused { background: rgba(255, 159, 10, 0.2); color: var(--orange); }
+.desk-status-badge.st-stopped { background: rgba(255, 69, 58, 0.22); color: var(--red); }
+.nav-status { align-self: center; font-size: 11px; padding: 3px 8px; border-radius: 999px; }
+.nav-status:empty { display: none; }

@@ -1,4 +1,4 @@
-/* Solana Desk iPhone PWA client v2.0.2 (Helius fast lane, rAF-coalesced rendering)
+/* Solana Desk iPhone PWA client v2.0.3 (MyCoins sparklines, desk status badge, Helius fast lane, rAF-coalesced rendering)
    - zero-cache live lane: ntfy.sh SSE stream (+ initial poll) derived from the #d= path
    - live.json fast lane fallback (GitHub), picks whichever snapshot is newest
    - DexScreener live prices (every ~1s while visible, backed off while hidden)
@@ -9,7 +9,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.2";
+  const APP_VERSION = "2.0.3";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -328,7 +328,68 @@
     setHTML(box, html);
   }
 
-  function openRow(p, withSell) {
+  // ---------------- v2.0.3 MyCoins sparklines ----------------
+  // Per-position price history kept in memory: server "spark" (prices table + entry) merged
+  // with live DexScreener ticks, capped at SPARK_CAP points. Pure string building, no layout reads.
+  const SPARK_CAP = 24;
+  const sparkHist = new Map(); // position key -> { base: number[], pts: number[] }
+  function sparkKey(p) { return String(p.id !== undefined ? p.id : p.mint); }
+  function sparkPoints(p) {
+    const key = sparkKey(p);
+    const base = Array.isArray(p.spark) ? p.spark.map(Number).filter((n) => isFinite(n) && n > 0) : [];
+    let h = sparkHist.get(key);
+    const baseSig = base.join(",");
+    if (!h) {
+      h = { base: baseSig, pts: base.slice() };
+      sparkHist.set(key, h);
+    } else if (baseSig && baseSig !== h.base) {
+      // server history advanced: adopt it, then keep any newer live ticks that came after
+      const tail = h.pts.length ? h.pts[h.pts.length - 1] : 0;
+      h.pts = base.slice();
+      h.base = baseSig;
+      if (tail > 0 && h.pts[h.pts.length - 1] !== tail) h.pts.push(tail);
+    }
+    const live = livePrice(p);
+    if (live > 0 && (!h.pts.length || Math.abs(h.pts[h.pts.length - 1] - live) > live * 1e-9)) h.pts.push(live);
+    if (!h.pts.length) {
+      const e = num(p.entry_price);
+      if (e > 0) h.pts.push(e, live > 0 ? live : e);
+    }
+    if (h.pts.length === 1) h.pts.push(h.pts[0]);
+    if (h.pts.length > SPARK_CAP) h.pts = h.pts.slice(h.pts.length - SPARK_CAP);
+    return h.pts;
+  }
+  function pruneSparks(open) {
+    if (!sparkHist.size) return;
+    const keep = new Set(open.map(sparkKey));
+    for (const k of Array.from(sparkHist.keys())) if (!keep.has(k)) sparkHist.delete(k);
+  }
+  function sparkSVG(p) {
+    const pts = sparkPoints(p);
+    const W = 68, H = 18, pad = 2;
+    const entry = num(p.entry_price) > 0 ? num(p.entry_price) : pts[0];
+    const up = pts[pts.length - 1] >= entry;
+    const col = up ? "#00d35a" : "#ff453a";
+    let lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts);
+    lo = Math.min(lo, entry); hi = Math.max(hi, entry);
+    const span = hi - lo;
+    const n = pts.length;
+    const xy = pts.map((v, i) => {
+      const x = pad + (n > 1 ? (i * (W - 2 * pad)) / (n - 1) : 0);
+      const y = span > 0 ? H - pad - ((v - lo) / span) * (H - 2 * pad) : H / 2;
+      return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+    });
+    const ey = span > 0 ? Math.round((H - pad - ((entry - lo) / span) * (H - 2 * pad)) * 10) / 10 : H / 2;
+    const last = xy[xy.length - 1];
+    return '<svg class="spark ' + (up ? "up" : "down") + '" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H +
+      '" aria-hidden="true" focusable="false">' +
+      '<line x1="' + pad + '" x2="' + (W - pad) + '" y1="' + ey + '" y2="' + ey + '" stroke="rgba(142,142,147,0.45)" stroke-width="0.75" stroke-dasharray="2 2"/>' +
+      '<polyline fill="none" stroke="' + col + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" points="' +
+      xy.map((q) => q[0] + "," + q[1]).join(" ") + '"/>' +
+      '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="1.8" fill="' + col + '"/></svg>';
+  }
+
+  function openRow(p, withSell, withSpark) {
     const s = posStats(p);
     const name = coinName(p);
     const trader = cleanLabel(p.source_trader);
@@ -338,7 +399,7 @@
     return '<div class="coin-row" data-mint="' + esc(mint) + '">' +
       '<div class="coin-main"><div><div class="row-title">' + esc(name) + "</div>" +
       '<div class="row-sub">' + usd(p.size_usd) + " · entry " + priceFmt(p.entry_price) + " · now " + priceFmt(s.px) + (trader ? " · " + esc(trader) : "") + "</div></div>" +
-      '<div class="row-val tabular"><div style="color:' + col + '">' + signedUsd(s.pnl) + '</div><div class="row-sub" style="color:' + col + '">' + signedPct(s.pct) + "</div></div></div>" +
+      '<div class="row-val tabular">' + (withSpark ? sparkSVG(p) : "") + '<div style="color:' + col + '">' + signedUsd(s.pnl) + '</div><div class="row-sub" style="color:' + col + '">' + signedPct(s.pct) + "</div></div></div>" +
       (withSell && mint
         ? '<div class="coin-actions"><a class="btn small danger tg-link" href="' + tgLink(cmd) + '">Sell now</a>' +
           '<button class="btn small ghost copy-cmd" type="button" data-cmd="' + esc(cmd) + '">Copy command</button>' +
@@ -412,6 +473,26 @@
     setHTML($("fullActivityList"), html(act));
   }
 
+  // v2.0.3: unmistakable desk status badge (header + home status row)
+  const DESK_STATUS = {
+    running: ["ACTIV · RUNNING", "running"],
+    paused: ["PAUZĂ · PAUSED", "paused"],
+    stopped: ["OPRIT · STOPPED", "stopped"],
+  };
+  function renderDeskStatus(v) {
+    const st = String(v.deskState || "").toLowerCase();
+    const key = st === "running" ? "running" : st === "stopped" ? "stopped" : "paused";
+    const [label, cls] = DESK_STATUS[key];
+    for (const id of ["deskStatePill", "navDeskState"]) {
+      const el = $(id);
+      if (!el) continue;
+      setText(el, label);
+      const cn = (id === "navDeskState" ? "desk-status-badge nav-status" : "desk-state-pill desk-status-badge") + " st-" + cls;
+      if (el.className !== cn) el.className = cn;
+      if (el.dataset.state !== key) el.dataset.state = key;
+    }
+  }
+
   function render() {
     if (!state.stateDoc && !state.liveDoc) return;
     const v = view();
@@ -426,7 +507,7 @@
     setText(pctEl, (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%");
     pctEl.classList.toggle("neg", pct < 0);
     setText($("multPill"), v.mult.toFixed(2) + "×");
-    setText($("deskStatePill"), v.deskState === "running" ? "Running" : "Paused");
+    renderDeskStatus(v);
     $("paperPill").classList.toggle("hidden", v.mode !== "PAPER");
     $("livePxPill").classList.toggle("hidden", !(v.open.length && Date.now() - state.dexOkAt < 10000));
 
@@ -449,7 +530,8 @@
 
     // Home: My Coins (open only)
     setText($("myCoinsCount"), String(v.open.length));
-    setHTML($("myCoinsList"), v.open.length ? v.open.map((p) => openRow(p, true)).join("") : '<div class="empty-row">No open positions</div>');
+    pruneSparks(v.open);
+    setHTML($("myCoinsList"), v.open.length ? v.open.map((p) => openRow(p, true, true)).join("") : '<div class="empty-row">No open positions</div>');
 
     // Copy -> Coins
     setText($("copyOpenCount"), String(v.open.length));
@@ -859,5 +941,5 @@
     loop(pollLiveFast, () => (document.hidden ? 20000 : (laneHealthy() ? 4000 : 2000)));
     loop(pollDex, () => (document.hidden ? 15000 : 1000));
   }
-  window.DeskApp = { version: APP_VERSION, state, view, render, lane, liveTopic, sha256Hex, sha256Fallback };
+  window.DeskApp = { version: APP_VERSION, state, view, render, lane, sparkPoints, sparkSVG, liveTopic, sha256Hex, sha256Fallback };
 })();
