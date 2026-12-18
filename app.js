@@ -1,6 +1,6 @@
-/* Solana Desk iPhone PWA client v2.0.4 (inline ntfy snapshots, fresh resume, no stale same-origin fallback)
+/* Solana Desk iPhone PWA client v2.0.5 (Render ntfy server; inline ntfy snapshots, fresh resume, no stale same-origin fallback)
    v2.0.3 (MyCoins sparklines, desk status badge, Helius fast lane, rAF-coalesced rendering)
-   - zero-cache live lane: ntfy.sh SSE stream (+ initial poll) derived from the #d= path
+   - zero-cache live lane: self-hosted ntfy (Render) SSE stream (+ initial poll) derived from the #d= path
    - live.json fast lane fallback (GitHub), picks whichever snapshot is newest
    - DexScreener live prices (every ~1s while visible, backed off while hidden)
    - v2.0.2 fluidity: renders coalesced with requestAnimationFrame, lists patched only when
@@ -10,7 +10,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.4";
+  const APP_VERSION = "2.0.5";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -696,8 +696,8 @@
     finally { busy.live = false; }
   }
 
-  // ---------------- v2.0.1 zero-cache live lane (ntfy.sh SSE) ----------------
-  const NTFY_BASE = "https://ntfy.sh";
+  // ---------------- v2.0.1 zero-cache live lane (ntfy SSE, self-hosted on Render since v2.0.5) ----------------
+  const NTFY_BASE = "https://sd-ntfy-eu.onrender.com";
   const lane = { topic: "", es: null, ok: false, lastMsgAt: 0, retry: 0, retryTimer: null, startedAt: Date.now(), failed: false };
 
   async function sha256Hex(text) {
