@@ -269,8 +269,8 @@ html, body {
 .odo-static { display: inline-block; height: 1.05em; line-height: 1.05; }
 .live-px-pill { color: var(--green); font-size: 11px; }
 
-.chart-wrap { position: relative; height: 210px; touch-action: none; -webkit-user-select: none; user-select: none; }
-#balanceChart { touch-action: none; }
+.chart-wrap { position: relative; height: 210px; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+#balanceChart { touch-action: pan-y; }
 .reset-zoom {
   position: absolute; top: 4px; right: 4px; z-index: 5;
   border: none; border-radius: 999px; padding: 6px 12px; min-height: 32px;
@@ -352,6 +352,7 @@ html, body {
 .onboard-err { color: var(--red); font-size: 13px; margin-top: 10px; }
 
 .toast {
+  pointer-events: none;
   position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   z-index: 90; background: rgba(44, 44, 46, 0.96); color: var(--text); padding: 10px 16px;
   border-radius: 999px; font-size: 13px; max-width: 90vw;

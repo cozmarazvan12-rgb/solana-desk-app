@@ -1,4 +1,4 @@
-/* Interactive DPR-aware <canvas> equity chart (v2.0.0)
+/* Interactive DPR-aware <canvas> equity chart (v2.0.1)
    pinch-to-zoom (>=5s window), drag-to-pan, tap&hold scrub callout,
    double-tap / Reset zoom, intervals LIVE/1H/4H/1D/1W/ALL, buy/sell markers,
    live-moving last point. Times shown in Europe/Bucharest. */
@@ -116,7 +116,13 @@ window.DeskChart = (function () {
     let minV = Math.min.apply(null, vis), maxV = Math.max.apply(null, vis);
     if (maxV - minV < 1e-9) { minV -= 0.5; maxV += 0.5; }
     const padTop = 22, padBot = 22;
-    const yOf = (v) => h - padBot - ((v - minV) / (maxV - minV)) * (h - padTop - padBot);
+    const yOf = (v) => {
+      const range = maxV - minV;
+      if (!isFinite(range) || range <= 0 || !isFinite(v)) return h / 2;
+      const y = h - padBot - ((v - minV) / range) * (h - padTop - padBot);
+      return isFinite(y) ? y : h / 2;
+    };
+    const xSafe = (t) => { const x = xOf(t); return isFinite(x) ? x : 0; };
 
     // time grid labels (3 ticks)
     ctx.fillStyle = "rgba(235,235,245,0.38)";
@@ -247,7 +253,7 @@ window.DeskChart = (function () {
   }
 
   // ---------- gestures ----------
-  const g = { touches: 0, holdTimer: null, scrubbing: false, panning: false, startX: 0, startY: 0, startView: null, pinch: null, lastTap: 0, moved: false, downAt: 0 };
+  const g = { touches: 0, holdTimer: null, scrubbing: false, panning: false, startX: 0, startY: 0, startView: null, pinch: null, lastTap: 0, moved: false, downAt: 0, verticalScroll: false };
 
   function localX(clientX) {
     const r = st.canvas.getBoundingClientRect();
@@ -275,6 +281,7 @@ window.DeskChart = (function () {
       return;
     }
     if (ts.length === 1) {
+      g.verticalScroll = false;
       g.startX = ts[0].clientX; g.startY = ts[0].clientY; g.downAt = Date.now();
       g.startView = currentWindow(series());
       clearHold();
@@ -318,6 +325,13 @@ window.DeskChart = (function () {
     if (ts.length === 1) {
       const dx = ts[0].clientX - g.startX, dy = ts[0].clientY - g.startY;
       if (Math.abs(dx) > 6 || Math.abs(dy) > 6) g.moved = true;
+      // one-finger mostly-vertical drag = page scroll: never capture it
+      if (!g.scrubbing && !g.panning && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+        g.verticalScroll = true;
+        clearHold();
+        return;
+      }
+      if (g.verticalScroll) return;
       if (g.scrubbing) {
         e.preventDefault();
         st.scrub = { t: tAtX(localX(ts[0].clientX)) };
@@ -351,7 +365,7 @@ window.DeskChart = (function () {
     if (e.touches.length < 2) g.pinch = null;
     if (e.touches.length === 0) {
       const now = Date.now();
-      if (!g.moved && !g.panning && now - g.downAt < 260) {
+      if (!g.moved && !g.panning && !g.verticalScroll && now - g.downAt < 260) {
         if (now - g.lastTap < 320) { resetZoom(); g.lastTap = 0; }
         else g.lastTap = now;
       }
@@ -392,7 +406,7 @@ window.DeskChart = (function () {
     st.resetBtn = opts.resetBtn || document.getElementById("resetZoomBtn");
     if (st.mounted) return;
     st.mounted = true;
-    canvas.style.touchAction = "none";
+    canvas.style.touchAction = "pan-y"; // vertical page scroll stays native
     canvas.addEventListener("touchstart", onStart, { passive: false });
     canvas.addEventListener("touchmove", onMove, { passive: false });
     canvas.addEventListener("touchend", onEnd, { passive: false });

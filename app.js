@@ -1,12 +1,13 @@
-/* Solana Desk iPhone PWA client v2.0.0
-   - live.json fast lane on the data branch (every 4s)
+/* Solana Desk iPhone PWA client v2.0.1
+   - zero-cache live lane: ntfy.sh SSE stream (+ initial poll) derived from the #d= path
+   - live.json fast lane fallback (GitHub), picks whichever snapshot is newest
    - DexScreener live prices (every ~2s while visible)
    - Copy tab (Coins / Profit / Copy list), Home "My Coins"
    - Telegram control (Start / Pause / Sell now by mint)
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.0";
+  const APP_VERSION = "2.0.1";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -120,13 +121,24 @@
     return branch ? RAW_BASE + "/" + branch + "/d/" + dp : "./d/" + dp;
   }
 
+  const FETCH_TIMEOUT_MS = 8000;
+  async function fetchT(url, opts, ms) {
+    opts = Object.assign({}, opts || {});
+    if (typeof AbortController === "undefined") return fetch(url, opts);
+    const ac = new AbortController();
+    const timer = setTimeout(() => { try { ac.abort(); } catch (_) {} }, ms || FETCH_TIMEOUT_MS);
+    opts.signal = ac.signal;
+    try { return await fetch(url, opts); }
+    finally { clearTimeout(timer); }
+  }
+
   async function fetchJsonAny(urls) {
     let lastErr = null;
     for (const u of urls) {
       if (!u) continue;
       try {
         const sep = u.indexOf("?") >= 0 ? "&" : "?";
-        const r = await fetch(u + sep + "t=" + Date.now(), { cache: "no-store" });
+        const r = await fetchT(u + sep + "t=" + Date.now(), { cache: "no-store" });
         if (r.ok) return await r.json();
         lastErr = new Error("HTTP " + r.status);
       } catch (e) { lastErr = e; }
@@ -136,7 +148,7 @@
 
   async function apiGet(path) {
     const t = localStorage.getItem(LS_TOKEN) || "";
-    const resp = await fetch(path, { headers: t ? { Authorization: "Bearer " + t } : {}, cache: "no-store" });
+    const resp = await fetchT(path, { headers: t ? { Authorization: "Bearer " + t } : {}, cache: "no-store" });
     if (!resp.ok) throw new Error("HTTP " + resp.status);
     return resp.json();
   }
@@ -283,7 +295,7 @@
   function tgLink(cmd) { return "https://t.me/" + TG_BOT + "?text=" + encodeURIComponent(cmd); }
 
   function tgButton(label, cmd, cls) {
-    return '<a class="btn ' + (cls || "") + '" href="' + tgLink(cmd) + '" target="_blank" rel="noopener">' + esc(label) + "</a>" +
+    return '<a class="btn tg-link ' + (cls || "") + '" href="' + tgLink(cmd) + '">' + esc(label) + "</a>" +
       '<button class="btn ghost copy-cmd" type="button" data-cmd="' + esc(cmd) + '" aria-label="Copy command">Copy</button>';
   }
 
@@ -314,7 +326,7 @@
       '<div class="row-sub">' + usd(p.size_usd) + " · entry " + priceFmt(p.entry_price) + " · now " + priceFmt(s.px) + (trader ? " · " + esc(trader) : "") + "</div></div>" +
       '<div class="row-val tabular"><div style="color:' + col + '">' + signedUsd(s.pnl) + '</div><div class="row-sub" style="color:' + col + '">' + signedPct(s.pct) + "</div></div></div>" +
       (withSell && mint
-        ? '<div class="coin-actions"><a class="btn small danger" href="' + tgLink(cmd) + '" target="_blank" rel="noopener">Sell now</a>' +
+        ? '<div class="coin-actions"><a class="btn small danger tg-link" href="' + tgLink(cmd) + '">Sell now</a>' +
           '<button class="btn small ghost copy-cmd" type="button" data-cmd="' + esc(cmd) + '">Copy command</button>' +
           (p.link ? '<a class="btn small ghost" href="' + esc(p.link) + '" target="_blank" rel="noopener">Chart</a>' : "") + "</div>"
         : "") +
@@ -431,7 +443,11 @@
   }
 
   // ---------------- polling ----------------
+  const busy = { poll: false, live: false, dex: false };
+
   async function poll() {
+    if (busy.poll) return;
+    busy.poll = true;
     try {
       const base = dataBase();
       if (base) {
@@ -458,35 +474,175 @@
       setOffline("");
       render();
     } catch (err) {
-      setOffline("Desk offline · retrying…");
+      if (!state.liveDoc) setOffline("Desk offline · retrying…");
+    } finally {
+      busy.poll = false;
     }
   }
 
+  // Apply a live snapshot only if it is not older than the one already shown.
+  function acceptLive(live, src) {
+    if (!live || typeof live !== "object") return false;
+    const ts = num(live.ts);
+    if (state.liveDoc && ts && ts < num(state.liveDoc.ts) - 0.001) return false;
+    state.liveDoc = live;
+    state.liveTs = ts;
+    state.liveSrc = src;
+    state.liveArrivedAt = Date.now();
+    if (Array.isArray(live.chart_points)) window.DeskChart.mergeRecent(live.chart_points);
+    setOffline("");
+    render();
+    return true;
+  }
+
   async function pollLiveFast() {
-    if (document.hidden) return;
+    if (document.hidden || busy.live) return;
+    busy.live = true;
     try {
       let live = null;
       const base = dataBase();
       if (base) live = await fetchJsonAny([dataBase("data") + "/live.json", dataBase("live") + "/live.json", base + "/live.json"]);
       else if (localStorage.getItem(LS_TOKEN)) live = await apiGet("/api/live");
-      if (live && typeof live === "object") {
-        state.liveDoc = live;
-        state.liveTs = num(live.ts);
-        if (Array.isArray(live.chart_points)) window.DeskChart.mergeRecent(live.chart_points);
-        setOffline("");
-        render();
+      acceptLive(live, "github");
+    } catch (_) {}
+    finally { busy.live = false; }
+  }
+
+  // ---------------- v2.0.1 zero-cache live lane (ntfy.sh SSE) ----------------
+  const NTFY_BASE = "https://ntfy.sh";
+  const lane = { topic: "", es: null, ok: false, lastMsgAt: 0, retry: 0, retryTimer: null };
+
+  async function sha256Hex(text) {
+    if (window.crypto && crypto.subtle && window.TextEncoder) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    return sha256Fallback(text);
+  }
+
+  // Tiny pure-JS SHA-256 fallback (only used if Web Crypto is unavailable)
+  function sha256Fallback(ascii) {
+    function rr(n, x) { return (x >>> n) | (x << (32 - n)); }
+    const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    const bytes = Array.from(new TextEncoder().encode(ascii));
+    const bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    for (let i = 7; i >= 0; i--) bytes.push(Math.floor(bitLen / Math.pow(2, i * 8)) & 0xff);
+    for (let off = 0; off < bytes.length; off += 64) {
+      const w = new Array(64);
+      for (let i = 0; i < 16; i++) w[i] = (bytes[off + i*4] << 24) | (bytes[off + i*4+1] << 16) | (bytes[off + i*4+2] << 8) | bytes[off + i*4+3];
+      for (let i = 16; i < 64; i++) {
+        const s0 = rr(7, w[i-15]) ^ rr(18, w[i-15]) ^ (w[i-15] >>> 3);
+        const s1 = rr(17, w[i-2]) ^ rr(19, w[i-2]) ^ (w[i-2] >>> 10);
+        w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0;
       }
+      let [a,b,c,d,e,f,g,h] = H;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rr(6, e) ^ rr(11, e) ^ rr(25, e);
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (h + S1 + ch + K[i] + w[i]) | 0;
+        const S0 = rr(2, a) ^ rr(13, a) ^ rr(22, a);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      [a,b,c,d,e,f,g,h].forEach((v, i) => { H[i] = (H[i] + v) | 0; });
+    }
+    return H.map((v) => (v >>> 0).toString(16).padStart(8, "0")).join("");
+  }
+
+  async function liveTopic(d) {
+    if (!d) return "";
+    return "sd-" + (await sha256Hex("solana-desk-live:" + d)).slice(0, 28);
+  }
+
+  async function ntfyEventToLive(ev) {
+    if (!ev || (ev.event && ev.event !== "message")) return null;
+    let text = ev.message || "";
+    if (ev.attachment && ev.attachment.url) {
+      try {
+        const r = await fetchT(ev.attachment.url, { cache: "no-store" });
+        if (r.ok) text = await r.text();
+      } catch (_) { return null; }
+    }
+    try { const doc = JSON.parse(text); return doc && typeof doc === "object" ? doc : null; } catch (_) { return null; }
+  }
+
+  async function pollNtfyOnce() {
+    if (!lane.topic) return;
+    try {
+      const r = await fetchT(NTFY_BASE + "/" + lane.topic + "/json?poll=1&since=10m", { cache: "no-store" });
+      if (!r.ok) return;
+      const lines = (await r.text()).split("\n").filter(Boolean);
+      let best = null;
+      for (const line of lines) {
+        let ev; try { ev = JSON.parse(line); } catch (_) { continue; }
+        const doc = await ntfyEventToLive(ev);
+        if (doc && (!best || num(doc.ts) >= num(best.ts))) best = doc;
+      }
+      if (best) { lane.lastMsgAt = Date.now(); acceptLive(best, "ntfy-poll"); }
     } catch (_) {}
   }
 
+  function closeStream() {
+    if (lane.es) { try { lane.es.close(); } catch (_) {} lane.es = null; }
+    lane.ok = false;
+  }
+
+  function connectStream() {
+    if (!lane.topic || typeof EventSource === "undefined" || document.hidden) return;
+    closeStream();
+    let es;
+    try { es = new EventSource(NTFY_BASE + "/" + lane.topic + "/sse?since=30s"); } catch (_) { return; }
+    lane.es = es;
+    es.onopen = () => { lane.ok = true; lane.retry = 0; };
+    es.onmessage = async (m) => {
+      let ev; try { ev = JSON.parse(m.data); } catch (_) { return; }
+      if (ev.event === "open" || ev.event === "keepalive") { lane.ok = true; return; }
+      const doc = await ntfyEventToLive(ev);
+      if (doc) { lane.lastMsgAt = Date.now(); lane.ok = true; acceptLive(doc, "sse"); }
+    };
+    es.onerror = () => {
+      lane.ok = false;
+      if (lane.es !== es) return;
+      // EventSource reconnects itself while CONNECTING; if CLOSED, reconnect with backoff
+      if (es.readyState === 2) {
+        closeStream();
+        clearTimeout(lane.retryTimer);
+        const wait = Math.min(15000, 1000 * Math.pow(2, lane.retry++));
+        lane.retryTimer = setTimeout(() => { connectStream(); pollNtfyOnce(); }, wait);
+      }
+    };
+  }
+
+  async function startLiveLane() {
+    lane.topic = await liveTopic(dataPath());
+    if (!lane.topic) return;
+    await pollNtfyOnce();
+    connectStream();
+    // safety net: if the stream is silent for >45s (heartbeat is 20s) or broken, poll once
+    setInterval(() => {
+      if (document.hidden) return;
+      if (!lane.es || !lane.ok || Date.now() - lane.lastMsgAt > 45000) { pollNtfyOnce(); if (!lane.es) connectStream(); }
+    }, 10000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { closeStream(); }
+      else { pollNtfyOnce(); connectStream(); }
+    });
+    window.addEventListener("pageshow", () => { if (!document.hidden) { pollNtfyOnce(); if (!lane.es) connectStream(); } });
+  }
+
   async function pollDex() {
-    if (document.hidden) return;
+    if (document.hidden || busy.dex) return;
     if (!state.stateDoc && !state.liveDoc) return;
     const v = view();
     const mints = Array.from(new Set(v.open.map((p) => p.mint).filter(Boolean)));
     if (!mints.length) return;
     try {
-      const r = await fetch(DEX_BASE + mints.slice(0, 30).map(encodeURIComponent).join(","), { cache: "no-store" });
+      busy.dex = true;
+      const r = await fetchT(DEX_BASE + mints.slice(0, 30).map(encodeURIComponent).join(","), { cache: "no-store" });
       if (!r.ok) return;
       const data = await r.json();
       const pairs = Array.isArray(data) ? data : (data && Array.isArray(data.pairs) ? data.pairs : []);
@@ -508,6 +664,7 @@
         render();
       }
     } catch (_) {}
+    finally { busy.dex = false; }
   }
 
   // ---------------- UI events ----------------
@@ -557,8 +714,11 @@
       const d = parseDataPath(input.value);
       if (!d) { $("onboardErr").classList.remove("hidden"); return; }
       localStorage.setItem(LS_DATA_PATH, d);
-      if (isStandalone()) location.replace(location.pathname);
-      else location.replace(location.pathname + location.search + "#d=" + encodeURIComponent(d));
+      // replaceState never navigates, so the reload below cannot race with it (iOS Safari)
+      try {
+        if (isStandalone()) history.replaceState(null, "", location.pathname);
+        else history.replaceState(null, "", location.pathname + location.search + "#d=" + encodeURIComponent(d));
+      } catch (_) {}
       location.reload();
     };
     $("onboardBtn").addEventListener("click", connect);
@@ -567,13 +727,18 @@
 
   // ---------------- service worker (auto-reload once on new version) ----------------
   if ("serviceWorker" in navigator) {
+    const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register("sw.js").then((reg) => { try { reg.update(); } catch (_) {} }).catch(() => {});
     let reloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloaded) return;
+      // First install (page had no controller yet): the page already runs the latest
+      // network files, so do NOT reload. Only reload once when an UPDATED worker takes over.
+      if (!hadController || reloaded) return;
       reloaded = true;
-      if (sessionStorage.getItem("sw_reloaded") !== APP_VERSION) {
-        sessionStorage.setItem("sw_reloaded", APP_VERSION);
+      let seen = null;
+      try { seen = sessionStorage.getItem("sw_reloaded"); } catch (_) { return; }
+      if (seen !== APP_VERSION) {
+        try { sessionStorage.setItem("sw_reloaded", APP_VERSION); } catch (_) { return; }
         location.reload();
       }
     });
@@ -588,11 +753,12 @@
     poll();
     pollLiveFast();
     setInterval(poll, 15000);
+    startLiveLane();
     setInterval(pollLiveFast, 4000);
     setInterval(pollDex, 2000);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) { poll(); pollLiveFast(); pollDex(); }
     });
   }
-  window.DeskApp = { version: APP_VERSION, state, view, render };
+  window.DeskApp = { version: APP_VERSION, state, view, render, lane, liveTopic, sha256Hex, sha256Fallback };
 })();
