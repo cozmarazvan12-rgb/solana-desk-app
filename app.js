@@ -1,4 +1,4 @@
-/* Solana Desk iPhone PWA client v2.0.7 (Direct instant Render ntfy commands + landscape responsive layout)
+/* Solana Desk iPhone PWA client v2.0.8 (Liquid Glass obsidian-purple UI + richer chart; keeps v2.0.7 pan + direct Render commands)
    v2.0.3 (MyCoins sparklines, desk status badge, Helius fast lane, rAF-coalesced rendering)
    - zero-cache live lane: self-hosted ntfy (Render) SSE stream (+ initial poll) derived from the #d= path
    - live.json fast lane fallback (GitHub), picks whichever snapshot is newest
@@ -10,7 +10,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.7";
+  const APP_VERSION = "2.0.8";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -376,6 +376,7 @@
     const keep = new Set(open.map(sparkKey));
     for (const k of Array.from(sparkHist.keys())) if (!keep.has(k)) sparkHist.delete(k);
   }
+  let sparkGradSeq = 0;
   function sparkSVG(p) {
     const pts = sparkPoints(p);
     const W = 68, H = 18, pad = 2;
@@ -393,9 +394,12 @@
     });
     const ey = span > 0 ? Math.round((H - pad - ((entry - lo) / span) * (H - 2 * pad)) * 10) / 10 : H / 2;
     const last = xy[xy.length - 1];
+    const gid = "sg" + (++sparkGradSeq);
     return '<svg class="spark ' + (up ? "up" : "down") + '" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H +
       '" aria-hidden="true" focusable="false">' +
       '<line x1="' + pad + '" x2="' + (W - pad) + '" y1="' + ey + '" y2="' + ey + '" stroke="rgba(142,142,147,0.45)" stroke-width="0.75" stroke-dasharray="2 2"/>' +
+      '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + col + '" stop-opacity="0.38"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></linearGradient></defs>' +
+      '<polygon fill="url(#' + gid + ')" stroke="none" points="' + xy[0][0] + "," + H + " " + xy.map((q) => q[0] + "," + q[1]).join(" ") + " " + last[0] + "," + H + '"/>' +
       '<polyline fill="none" stroke="' + col + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" points="' +
       xy.map((q) => q[0] + "," + q[1]).join(" ") + '"/>' +
       '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="1.8" fill="' + col + '"/></svg>';

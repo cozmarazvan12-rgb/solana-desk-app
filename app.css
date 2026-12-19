@@ -409,3 +409,67 @@ html, body {
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* ================= v2.0.8 Liquid Glass · obsidian → dark purple ================= */
+:root { --glass-bg: linear-gradient(180deg, rgba(255,255,255,0.09), rgba(255,255,255,0.03)); --glass-border: rgba(255,255,255,0.10); --glass-top: rgba(255,255,255,0.26); --glass-blur: blur(18px) saturate(150%); }
+html, body { background: #040208; }
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; transform: translateZ(0);
+  background:
+    radial-gradient(circle at 15% 8%, rgba(76,29,149,0.30), transparent 45%),
+    radial-gradient(circle at 95% 40%, rgba(58,22,104,0.30), transparent 45%),
+    radial-gradient(circle at 8% 74%, rgba(36,16,70,0.40), transparent 45%),
+    radial-gradient(circle at 88% 94%, rgba(76,29,149,0.20), transparent 45%),
+    linear-gradient(180deg, #06030d, #040208);
+}
+.card, .control-card, .list-card, .profit-cell, .bot-card, .chart-wrap, .seg, .range-bar, .live-screen-card {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); border-top-color: var(--glass-top);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 10px 28px rgba(0,0,0,0.42);
+}
+.control-card, .list-card, .card { border-radius: 22px; }
+.chart-wrap { border-radius: 22px; padding: 8px 0 4px; overflow: hidden; }
+.range-bar { border-radius: 999px; padding: 4px; }
+.range-btn.active, .seg-btn.active {
+  background: linear-gradient(180deg, rgba(255,255,255,0.26), rgba(255,255,255,0.08));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 8px rgba(0,0,0,0.4);
+  color: #fff;
+}
+.navbar {
+  background: rgba(14, 8, 26, 0.55);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  box-shadow: inset 0 -1px 0 rgba(255,255,255,0.04), 0 8px 24px rgba(0,0,0,0.35);
+}
+.nav-btn { background: linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0.04)); border: 1px solid rgba(255,255,255,0.14); }
+.avatar-btn { padding: 0; overflow: hidden; }
+.brand-avatar { width: 100%; height: 100%; display: block; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px rgba(255,255,255,0.28), 0 0 10px rgba(167,139,250,0.25); }
+.tab-bar {
+  left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); width: auto;
+  border-radius: 26px; padding-bottom: 0;
+  background: rgba(18, 10, 32, 0.6);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255,255,255,0.10); border-top-color: rgba(255,255,255,0.24);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 12px 30px rgba(0,0,0,0.5);
+}
+.paper-pill, .mult-pill, .desk-state-pill, .desk-status-badge, .badge { box-shadow: inset 0 1px 0 rgba(255,255,255,0.22); border: 1px solid rgba(255,255,255,0.10); }
+.paper-pill { background: linear-gradient(180deg, rgba(255,214,10,0.26), rgba(255,214,10,0.08)); color: var(--yellow); border-color: rgba(255,214,10,0.4); }
+.btn { box-shadow: inset 0 1px 0 rgba(255,255,255,0.18); }
+.btn.primary { background: linear-gradient(180deg, #2ee67f, #00b84e); box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 6px 18px rgba(0,211,90,0.25); }
+.list-row, .coin-row, .kv-row { border-bottom-color: rgba(255,255,255,0.06); }
+.chart-callout, .toast { background: rgba(22, 12, 38, 0.88); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: 1px solid rgba(255,255,255,0.12); }
+/* subtle dark-glass Sell now + quieter TG in My Coins */
+.coin-actions .btn.danger {
+  min-height: 30px; padding: 0 14px; border-radius: 11px; font-size: 13px; font-weight: 600;
+  background: linear-gradient(180deg, rgba(255,69,58,0.12), rgba(255,69,58,0.05));
+  border: 1px solid rgba(255,138,128,0.30); color: #ff8a80;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+}
+.coin-actions .btn.ghost { min-height: 30px; border-radius: 11px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); color: var(--ter); }
+@media (orientation: landscape) and (min-width: 700px), (min-width: 900px) {
+  .tab-bar { left: 50%; right: auto; transform: translateX(-50%); width: min(620px, 70vw); padding-left: 12px; padding-right: 12px; }
+}
+.navbar .avatar-btn { width: 34px; height: 34px; min-width: 34px; flex: 0 0 34px; border-radius: 50%; }
+body { background: transparent; }
+.brand-avatar { object-fit: contain; background: #06030d; }

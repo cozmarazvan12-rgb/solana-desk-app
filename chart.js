@@ -168,16 +168,34 @@ window.DeskChart = (function () {
       ctx.fillText(label, k === 0 ? 2 : k === 2 ? w - 2 : w / 2, h - 2);
     }
 
-    // dashed line at interval start balance
-    const startV = valueAt(pts, Math.max(win.t0, pts[0].ts));
+    // v2.0.8 subtle dotted gridlines + right-aligned Y labels
+    const axDec = (maxV - minV) >= 30 ? 0 : (maxV - minV) >= 3 ? 1 : 2;
+    const fmtAx = (v) => { const a = Math.abs(v); return (v < 0 ? "-$" : "$") + (a >= 10000 && axDec === 0 ? (a / 1000).toFixed(1) + "k" : a.toFixed(axDec)); };
+    const last = pts[pts.length - 1];
+    const liveVisible = last.ts >= win.t0 && last.ts <= win.t1;
+    const liveY = liveVisible ? yOf(last.value) : -999;
     ctx.save();
-    ctx.strokeStyle = "rgba(235,235,245,0.28)";
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath(); ctx.moveTo(0, yOf(startV)); ctx.lineTo(w, yOf(startV)); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.07)"; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+    ctx.font = "10px ui-monospace, 'SF Mono', -apple-system, monospace";
+    ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillStyle = "rgba(235,235,245,0.38)";
+    let prevLbl = "";
+    for (let k = 0; k < 4; k++) {
+      const v = minV + ((maxV - minV) * k) / 3, y = Math.round(yOf(v)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      const lbl = fmtAx(v); if (lbl !== prevLbl && Math.abs(y - liveY) > 14 && y > 8 && y < h - 14) { ctx.fillText(lbl, w - 4, y - 7); prevLbl = lbl; }
+    }
+    ctx.restore();
+
+    // dotted reference baseline at interval start balance (or $500 if in range)
+    const startV = valueAt(pts, Math.max(win.t0, pts[0].ts));
+    const refV = (500 >= minV && 500 <= maxV) ? 500 : startV;
+    ctx.save();
+    ctx.strokeStyle = "rgba(235,235,245,0.26)"; ctx.lineWidth = 1;
+    ctx.setLineDash([1.5, 4]);
+    ctx.beginPath(); ctx.moveTo(0, yOf(refV)); ctx.lineTo(w, yOf(refV)); ctx.stroke();
     ctx.restore();
 
     // build line path: start from value at left edge, through points, to right edge / last point
-    const last = pts[pts.length - 1];
     const linePts = [];
     if (pts[0].ts > win.t0) linePts.push({ ts: pts[0].ts, value: pts[0].value });
     else linePts.push({ ts: win.t0, value: valueAt(pts, win.t0) });
@@ -187,37 +205,61 @@ window.DeskChart = (function () {
 
     const isUp = valueAt(pts, Math.min(win.t1, last.ts)) >= startV;
     const stroke = isUp ? "#00d35a" : "#ff453a";
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, isUp ? "rgba(0,211,90,0.24)" : "rgba(255,69,58,0.24)");
-    grad.addColorStop(1, "rgba(0,0,0,0)");
+    const rgb = isUp ? "0,211,90" : "255,69,58";
+    const grad = ctx.createLinearGradient(0, padTop, 0, h - padBot + 18);
+    grad.addColorStop(0, "rgba(" + rgb + ",0.34)");
+    grad.addColorStop(0.45, "rgba(" + rgb + ",0.14)");
+    grad.addColorStop(0.8, "rgba(" + rgb + ",0.04)");
+    grad.addColorStop(1, "rgba(" + rgb + ",0)");
 
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
-    ctx.beginPath();
-    linePts.forEach((p, i) => { const x = xOf(p.ts), y = yOf(p.value); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
-    ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.strokeStyle = stroke; ctx.stroke();
+    const tracePath = () => { ctx.beginPath(); linePts.forEach((p, i) => { const x = xOf(p.ts), y = yOf(p.value); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }); };
+    tracePath();
     const xe = xOf(linePts[linePts.length - 1].ts);
     ctx.lineTo(xe, h - padBot + 18); ctx.lineTo(xOf(linePts[0].ts), h - padBot + 18); ctx.closePath();
     ctx.fillStyle = grad; ctx.fill();
+    tracePath();
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    ctx.shadowColor = "rgba(" + rgb + ",0.55)"; ctx.shadowBlur = 8;
+    ctx.lineWidth = 2; ctx.strokeStyle = stroke; ctx.stroke();
+    ctx.shadowBlur = 0; ctx.shadowColor = "transparent";
 
-    // live dot on last point
-    if (last.ts >= win.t0 && last.ts <= win.t1 && !st.scrub) {
-      const lx = xOf(last.ts), ly = yOf(last.value);
-      ctx.beginPath(); ctx.arc(lx, ly, 6, 0, Math.PI * 2); ctx.fillStyle = isUp ? "rgba(0,211,90,0.25)" : "rgba(255,69,58,0.25)"; ctx.fill();
-      ctx.beginPath(); ctx.arc(lx, ly, 3, 0, Math.PI * 2); ctx.fillStyle = stroke; ctx.fill();
-    }
-
-    // buy/sell markers on the line
+    // glowing buy/sell markers on the line
     for (const m of st.marks) {
       const t = Number(m.ts);
       if (t < win.t0 || t > win.t1) continue;
       const x = xOf(t), y = yOf(valueAt(pts, t));
       const buy = (m.side || (m.kind === "bought" ? "buy" : "sell")) === "buy";
+      const mc = buy ? "10,132,255" : "255,159,10";
+      ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fillStyle = "rgba(" + mc + ",0.18)"; ctx.fill();
       ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2);
-      ctx.fillStyle = buy ? "#0a84ff" : "#ff9f0a"; ctx.fill();
-      ctx.lineWidth = 1.5; ctx.strokeStyle = "#000"; ctx.stroke();
+      ctx.fillStyle = "rgb(" + mc + ")"; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(6,3,13,0.9)"; ctx.stroke();
       ctx.fillStyle = "#fff"; ctx.font = "bold 7px -apple-system, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(buy ? "B" : "S", x, y + 0.5);
+    }
+
+    // glowing live endpoint dot with halo + right-edge price pill
+    if (liveVisible && !st.scrub) {
+      const lx = xOf(last.ts), ly = liveY;
+      const halo = ctx.createRadialGradient(lx, ly, 0, lx, ly, 12);
+      halo.addColorStop(0, "rgba(" + rgb + ",0.45)"); halo.addColorStop(1, "rgba(" + rgb + ",0)");
+      ctx.beginPath(); ctx.arc(lx, ly, 12, 0, Math.PI * 2); ctx.fillStyle = halo; ctx.fill();
+      ctx.beginPath(); ctx.arc(lx, ly, 3.5, 0, Math.PI * 2); ctx.fillStyle = stroke; ctx.fill();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.stroke();
+      const label = money(last.value);
+      ctx.font = "600 10px ui-monospace, 'SF Mono', -apple-system, monospace";
+      const tw = ctx.measureText(label).width, pw = tw + 12, ph = 17;
+      const px = w - pw - 2, py = Math.min(Math.max(ly - ph / 2, 2), h - padBot - ph);
+      if (lx < px - 6) {
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 8.5); else ctx.rect(px, py, pw, ph);
+        ctx.fillStyle = "rgba(" + rgb + ",0.2)"; ctx.fill();
+        ctx.lineWidth = 1; ctx.strokeStyle = "rgba(" + rgb + ",0.6)"; ctx.stroke();
+        ctx.fillStyle = stroke; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(label, px + pw / 2, py + ph / 2 + 0.5);
+      }
     }
 
     // scrub cursor
