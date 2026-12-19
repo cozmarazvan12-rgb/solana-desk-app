@@ -1,4 +1,4 @@
-/* Solana Desk iPhone PWA client v2.0.8 (Liquid Glass obsidian-purple UI + richer chart; keeps v2.0.7 pan + direct Render commands)
+/* Solana Desk iPhone PWA client v2.0.9 (Liquid Glass obsidian-purple UI + richer chart; keeps v2.0.7 pan + direct Render commands)
    v2.0.3 (MyCoins sparklines, desk status badge, Helius fast lane, rAF-coalesced rendering)
    - zero-cache live lane: self-hosted ntfy (Render) SSE stream (+ initial poll) derived from the #d= path
    - live.json fast lane fallback (GitHub), picks whichever snapshot is newest
@@ -10,7 +10,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.8";
+  const APP_VERSION = "2.0.9";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
