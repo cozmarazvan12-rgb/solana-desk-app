@@ -368,3 +368,44 @@ html, body {
 .desk-status-badge.st-stopped { background: rgba(255, 69, 58, 0.22); color: var(--red); }
 .nav-status { align-self: center; font-size: 11px; padding: 3px 8px; border-radius: 999px; }
 .nav-status:empty { display: none; }
+
+/* ---------- v2.0.6 direct command feedback & landscape/wide layout ---------- */
+.btn.is-busy { opacity: 0.62; pointer-events: none; }
+.btn.is-sent { box-shadow: 0 0 0 1.5px var(--green) inset; }
+.tg-pair .tg-backup { min-width: 44px; padding: 0 12px; font-size: 12px; }
+.coin-actions .tg-backup { min-width: 40px; padding: 0 10px; font-size: 12px; }
+
+/* Portrait stays completely untouched; widen cleanly on landscape tablets / wider screens */
+@media (orientation: landscape) and (min-width: 700px), (min-width: 900px) {
+  .viewport {
+    max-width: min(1120px, 94vw);
+    padding: 20px 24px calc(84px + env(safe-area-inset-bottom));
+  }
+  .navbar {
+    padding-left: max(24px, calc((100vw - 1120px) / 2 + 24px));
+    padding-right: max(24px, calc((100vw - 1120px) / 2 + 24px));
+  }
+  .tab-bar {
+    justify-content: center;
+    gap: 12px;
+    padding-left: max(24px, calc((100vw - 1120px) / 2 + 24px));
+    padding-right: max(24px, calc((100vw - 1120px) / 2 + 24px));
+  }
+  .tab-btn {
+    max-width: 240px;
+  }
+  .chart-wrap {
+    height: 260px;
+  }
+  .range-bar {
+    max-width: 560px;
+  }
+  .control-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 10px;
+  }
+  .profit-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

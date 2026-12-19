@@ -1,4 +1,4 @@
-/* Solana Desk iPhone PWA client v2.0.5 (Render ntfy server; inline ntfy snapshots, fresh resume, no stale same-origin fallback)
+/* Solana Desk iPhone PWA client v2.0.6 (Direct instant Render ntfy commands + landscape responsive layout)
    v2.0.3 (MyCoins sparklines, desk status badge, Helius fast lane, rAF-coalesced rendering)
    - zero-cache live lane: self-hosted ntfy (Render) SSE stream (+ initial poll) derived from the #d= path
    - live.json fast lane fallback (GitHub), picks whichever snapshot is newest
@@ -10,7 +10,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.5";
+  const APP_VERSION = "2.0.6";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -319,8 +319,8 @@
   function tgLink(cmd) { return "https://t.me/" + TG_BOT + "?text=" + encodeURIComponent(cmd); }
 
   function tgButton(label, cmd, cls) {
-    return '<a class="btn tg-link ' + (cls || "") + '" href="' + tgLink(cmd) + '">' + esc(label) + "</a>" +
-      '<button class="btn ghost copy-cmd" type="button" data-cmd="' + esc(cmd) + '" aria-label="Copy command">Copy</button>';
+    return '<button class="btn direct-cmd ' + (cls || "") + '" type="button" data-cmd="' + esc(cmd) + '">' + esc(label) + "</button>" +
+      '<a class="btn ghost tg-backup" href="' + tgLink(cmd) + '" aria-label="Telegram backup" title="Telegram backup">TG</a>';
   }
 
   function renderControl(v) {
@@ -413,8 +413,8 @@
       '<div class="row-sub">' + usd(p.size_usd) + " · entry " + priceFmt(p.entry_price) + " · now " + priceFmt(s.px) + (trader ? " · " + esc(trader) : "") + "</div></div>" +
       '<div class="row-val tabular">' + (withSpark ? sparkSVG(p) : "") + '<div style="color:' + col + '">' + signedUsd(s.pnl) + '</div><div class="row-sub" style="color:' + col + '">' + signedPct(s.pct) + "</div></div></div>" +
       (withSell && mint
-        ? '<div class="coin-actions"><a class="btn small danger tg-link" href="' + tgLink(cmd) + '">Sell now</a>' +
-          '<button class="btn small ghost copy-cmd" type="button" data-cmd="' + esc(cmd) + '">Copy command</button>' +
+        ? '<div class="coin-actions"><button class="btn small danger direct-cmd" type="button" data-cmd="' + esc(cmd) + '">Sell now</button>' +
+          '<a class="btn small ghost tg-backup" href="' + tgLink(cmd) + '" aria-label="Telegram backup" title="Telegram backup">TG</a>' +
           (p.link ? '<a class="btn small ghost" href="' + esc(p.link) + '" target="_blank" rel="noopener">Chart</a>' : "") + "</div>"
         : "") +
       "</div>";
@@ -674,6 +674,7 @@
     state.liveSrc = src;
     state.liveArrivedAt = Date.now();
     if (Array.isArray(live.chart_points)) window.DeskChart.mergeRecent(live.chart_points);
+    handleCmdAck(live.cmd_ack);
     setOffline("");
     scheduleRender();
     return true;
@@ -744,6 +745,96 @@
   async function liveTopic(d) {
     if (!d) return "";
     return "sd-" + (await sha256Hex("solana-desk-live:" + d)).slice(0, 28);
+  }
+
+  // ---------------- v2.0.6 direct instant commands over Render ntfy ----------------
+  const cmdState = { inFlight: new Set(), pendingNonces: new Map(), seenAcks: new Set() };
+
+  async function cmdTopic(d) {
+    if (!d) return "";
+    return "sd-cmd-" + (await sha256Hex("solana-desk-cmd:" + d)).slice(0, 28);
+  }
+
+  function randomHex(bytesLen) {
+    const arr = new Uint8Array(bytesLen || 8);
+    if (window.crypto && crypto.getRandomValues) {
+      crypto.getRandomValues(arr);
+    } else {
+      for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(arr).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function signCmd(d, cmd) {
+    const clean = String(cmd || "").trim().replace(/\s+/g, " ");
+    const ts = Math.floor(Date.now() / 1000);
+    const nonce = randomHex(8);
+    const key = await sha256Hex("solana-desk-cmd-key:" + d);
+    const sig = await sha256Hex(key + ":" + clean + ":" + ts + ":" + nonce + ":" + key);
+    return { v: 1, cmd: clean, ts: ts, nonce: nonce, sig: sig };
+  }
+
+  function handleCmdAck(ack) {
+    if (!ack || typeof ack !== "object" || !ack.nonce) return;
+    const nonce = String(ack.nonce);
+    if (cmdState.seenAcks.has(nonce)) return;
+    if (!cmdState.pendingNonces.has(nonce)) return;
+    cmdState.seenAcks.add(nonce);
+    const meta = cmdState.pendingNonces.get(nonce);
+    cmdState.pendingNonces.delete(nonce);
+    const rtt = meta ? Math.max(1, Date.now() - meta.sentAt) : 0;
+    const msg = cleanLabel(ack.msg) || "Done";
+    toast(rtt ? msg + " (" + rtt + "ms)" : msg);
+  }
+
+  async function sendDirectCmd(cmd, btnEl) {
+    const clean = String(cmd || "").trim().replace(/\s+/g, " ");
+    if (!clean) return false;
+    const d = dataPath();
+    if (!d) { toast("Desk not connected"); return false; }
+    if (cmdState.inFlight.has(clean)) return false;
+    cmdState.inFlight.add(clean);
+    const origLabel = btnEl ? btnEl.textContent : "";
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.classList.add("is-busy");
+      btnEl.textContent = "Sending...";
+    }
+    try {
+      const topic = await cmdTopic(d);
+      const payload = await signCmd(d, clean);
+      cmdState.pendingNonces.set(payload.nonce, { cmd: clean, sentAt: Date.now() });
+      const r = await fetchT(NTFY_BASE + "/" + topic, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain", "Title": "cmd" },
+        body: JSON.stringify(payload),
+      }, 6000);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      if (btnEl) {
+        btnEl.classList.remove("is-busy");
+        btnEl.classList.add("is-sent");
+        btnEl.textContent = "Sent ✓";
+      }
+      toast("Command sent...");
+      setTimeout(() => {
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.classList.remove("is-sent");
+          if (origLabel) btnEl.textContent = origLabel;
+        }
+        cmdState.inFlight.delete(clean);
+      }, 1200);
+      return true;
+    } catch (_) {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.classList.remove("is-busy", "is-sent");
+        if (origLabel) btnEl.textContent = origLabel;
+      }
+      cmdState.inFlight.delete(clean);
+      toast("Direct send failed — tap TG backup");
+      return false;
+    }
   }
 
   async function ntfyEventToLive(ev) {
@@ -948,8 +1039,18 @@
   );
 
   document.addEventListener("click", (e) => {
+    const direct = e.target.closest && e.target.closest(".direct-cmd");
+    if (direct) {
+      e.preventDefault();
+      sendDirectCmd(direct.dataset.cmd || "", direct);
+      return;
+    }
     const b = e.target.closest && e.target.closest(".copy-cmd");
     if (b) { e.preventDefault(); copyText(b.dataset.cmd || ""); }
+  });
+
+  window.addEventListener("orientationchange", () => {
+    setTimeout(() => { try { window.DeskChart.redraw(); } catch (_) {} }, 150);
   });
 
   // ---------------- onboarding ----------------
@@ -1016,5 +1117,5 @@
     loop(pollLiveFast, () => (document.hidden ? 20000 : (laneHealthy() ? 4000 : 2000)));
     loop(pollDex, () => (document.hidden ? 15000 : 1000));
   }
-  window.DeskApp = { version: APP_VERSION, state, view, render, lane, sparkPoints, sparkSVG, liveTopic, sha256Hex, sha256Fallback };
+  window.DeskApp = { version: APP_VERSION, state, view, render, lane, sparkPoints, sparkSVG, liveTopic, cmdTopic, signCmd, sendDirectCmd, sha256Hex, sha256Fallback };
 })();
