@@ -1,4 +1,4 @@
-/* Solana Desk iPhone PWA client v2.0.6 (Direct instant Render ntfy commands + landscape responsive layout)
+/* Solana Desk iPhone PWA client v2.0.7 (Direct instant Render ntfy commands + landscape responsive layout)
    v2.0.3 (MyCoins sparklines, desk status badge, Helius fast lane, rAF-coalesced rendering)
    - zero-cache live lane: self-hosted ntfy (Render) SSE stream (+ initial poll) derived from the #d= path
    - live.json fast lane fallback (GitHub), picks whichever snapshot is newest
@@ -10,7 +10,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.6";
+  const APP_VERSION = "2.0.7";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -747,7 +747,7 @@
     return "sd-" + (await sha256Hex("solana-desk-live:" + d)).slice(0, 28);
   }
 
-  // ---------------- v2.0.6 direct instant commands over Render ntfy ----------------
+  // ---------------- v2.0.7 direct instant commands over Render ntfy ----------------
   const cmdState = { inFlight: new Set(), pendingNonces: new Map(), seenAcks: new Set() };
 
   async function cmdTopic(d) {

@@ -51,15 +51,28 @@ window.DeskChart = (function () {
     return { t0: now - span, t1: now + span * 0.01 };
   }
 
+  // v2.0.7: full scrollable history bounds (not limited to the range's base window)
+  function historyBounds(pts) {
+    const b = baseWindow(pts);
+    const span = b.t1 - b.t0;
+    let minT = b.t0;
+    if (pts.length && pts[0].ts - span * 0.02 < minT) minT = pts[0].ts - span * 0.02;
+    const maxT = Math.max(nowS(), pts.length ? pts[pts.length - 1].ts : 0) + (st.range === "ALL" ? span * 0.02 / 1.04 : (RANGES[st.range] || 3600) * 0.01);
+    return { minT, maxT: Math.max(maxT, b.t1) };
+  }
+  function clampWin(t0, t1, hb) {
+    const span = Math.min(Math.max(MIN_SPAN, t1 - t0), hb.maxT - hb.minT);
+    if (t1 > hb.maxT) { t1 = hb.maxT; t0 = t1 - span; }
+    if (t0 < hb.minT) { t0 = hb.minT; t1 = t0 + span; }
+    return { t0, t1: t0 + span };
+  }
+  function maxSpan(pts) { const b = baseWindow(pts), hb = historyBounds(pts); return Math.max(b.t1 - b.t0, Math.min(hb.maxT - hb.minT, (b.t1 - b.t0) * 4)); }
+  function isLiveEdge(w, pts) { const b = baseWindow(pts), span = b.t1 - b.t0, hb = historyBounds(pts); return Math.abs((w.t1 - w.t0) - span) < span * 0.01 && hb.maxT - w.t1 < span * 0.01; }
+
   function currentWindow(pts) {
     const b = baseWindow(pts);
     if (!st.view) return b;
-    let { t0, t1 } = st.view;
-    let span = Math.max(MIN_SPAN, t1 - t0);
-    // keep inside base window
-    if (t1 > b.t1) { t1 = b.t1; t0 = t1 - span; }
-    if (t0 < b.t0) { t0 = b.t0; t1 = t0 + span; }
-    return { t0, t1: Math.max(t1, t0 + MIN_SPAN) };
+    return clampWin(st.view.t0, st.view.t1, historyBounds(pts));
   }
 
   function valueAt(pts, t) {
@@ -227,7 +240,7 @@ window.DeskChart = (function () {
     const idx = nearestIndex(pts, t);
     const v = pts[idx].value;
     const pt = pts[idx].ts;
-    const startV = valueAt(pts, Math.max(baseWindow(pts).t0, pts[0].ts));
+    const startV = valueAt(pts, Math.max(win.t0, pts[0].ts));
     const prev = idx > 0 ? pts[idx - 1].value : v;
     const dStart = v - startV, dPrev = v - prev;
 
@@ -325,20 +338,17 @@ window.DeskChart = (function () {
       const d = dist(ts[0], ts[1]) || 1;
       const p = g.pinch;
       const span0 = p.win.t1 - p.win.t0;
-      const baseSpan = p.base.t1 - p.base.t0;
+      const pts = series(), hb = historyBounds(pts);
+      const baseSpan = p.base.t1 - p.base.t0, mSpan = maxSpan(pts);
       let span = span0 * (p.d0 / d);
-      span = Math.max(MIN_SPAN, Math.min(baseSpan, span));
+      span = Math.max(MIN_SPAN, Math.min(mSpan, span));
       const midX = (localX(ts[0].clientX) + localX(ts[1].clientX)) / 2;
       // keep the time under the pinch midpoint stable, plus follow midpoint drag
       const frac = Math.min(1, Math.max(0, midX / st.w));
       let t0 = p.midT - frac * span;
       let t1 = t0 + span;
-      if (span >= baseSpan - 1e-6) { st.view = null; }
-      else {
-        if (t1 > p.base.t1) { t1 = p.base.t1; t0 = t1 - span; }
-        if (t0 < p.base.t0) { t0 = p.base.t0; t1 = t0 + span; }
-        st.view = { t0, t1 };
-      }
+      const w = clampWin(t0, t1, hb);
+      st.view = (Math.abs(span - baseSpan) < baseSpan * 0.01 && isLiveEdge(w, pts)) ? null : w;
       draw();
       return;
     }
@@ -359,17 +369,16 @@ window.DeskChart = (function () {
         return;
       }
       if (g.moved) clearHold();
-      if (st.view && Math.abs(dx) > Math.abs(dy)) {
+      // v2.0.7: one-finger horizontal drag pans through full history, zoomed or not
+      if (g.panning || (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy))) {
         e.preventDefault();
         g.panning = true;
         const sv = g.startView;
         const span = sv.t1 - sv.t0;
         const dt = -(dx / st.w) * span;
-        const base = baseWindow(series());
-        let t0 = sv.t0 + dt, t1 = sv.t1 + dt;
-        if (t0 < base.t0) { t0 = base.t0; t1 = t0 + span; }
-        if (t1 > base.t1) { t1 = base.t1; t0 = t1 - span; }
-        st.view = { t0, t1 };
+        const pts = series();
+        const w = clampWin(sv.t0 + dt, sv.t1 + dt, historyBounds(pts));
+        st.view = isLiveEdge(w, pts) ? null : w;
         draw();
       }
     }
@@ -404,17 +413,21 @@ window.DeskChart = (function () {
     c.addEventListener("dblclick", () => resetZoom());
     c.addEventListener("wheel", (e) => {
       e.preventDefault();
-      const pts = series(); const win = currentWindow(pts); const base = baseWindow(pts);
+      const pts = series(); const win = currentWindow(pts); const base = baseWindow(pts); const hb = historyBounds(pts);
       const span0 = win.t1 - win.t0, baseSpan = base.t1 - base.t0;
-      let span = span0 * (e.deltaY > 0 ? 1.2 : 1 / 1.2);
-      span = Math.max(MIN_SPAN, Math.min(baseSpan, span));
-      if (span >= baseSpan - 1e-6) { st.view = null; draw(); return; }
-      const frac = localX(e.clientX) / st.w;
-      const tm = win.t0 + frac * span0;
-      let t0 = tm - frac * span, t1 = t0 + span;
-      if (t0 < base.t0) { t0 = base.t0; t1 = t0 + span; }
-      if (t1 > base.t1) { t1 = base.t1; t0 = t1 - span; }
-      st.view = { t0, t1 }; draw();
+      let w;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        const dt = (e.deltaX / st.w) * span0;
+        w = clampWin(win.t0 + dt, win.t1 + dt, hb);
+      } else {
+        let span = span0 * (e.deltaY > 0 ? 1.2 : 1 / 1.2);
+        span = Math.max(MIN_SPAN, Math.min(maxSpan(pts), span));
+        const frac = localX(e.clientX) / st.w;
+        const tm = win.t0 + frac * span0;
+        const t0 = tm - frac * span;
+        w = clampWin(t0, t0 + span, hb);
+      }
+      st.view = isLiveEdge(w, pts) ? null : w; draw();
     }, { passive: false });
   }
 
@@ -436,7 +449,8 @@ window.DeskChart = (function () {
     mouseBridge();
     if (st.resetBtn) st.resetBtn.addEventListener("click", resetZoom);
     window.addEventListener("resize", () => { st.needsMeasure = true; requestDraw(); });
-    window.addEventListener("orientationchange", () => setTimeout(() => { st.needsMeasure = true; draw(); }, 200));
+    window.addEventListener("orientationchange", () => { st.needsMeasure = true; requestDraw(); setTimeout(() => { st.needsMeasure = true; draw(); }, 250); setTimeout(() => { st.needsMeasure = true; draw(); }, 600); });
+    if (window.ResizeObserver) try { new ResizeObserver(() => { st.needsMeasure = true; requestDraw(); }).observe(canvas); } catch (_) {}
   }
 
   function setData(points, marks) {
@@ -474,5 +488,5 @@ window.DeskChart = (function () {
   // legacy helper
   function drawLegacy(canvas, points, marks) { mount(canvas); setData(points, marks); }
 
-  return { mount, setData, mergeRecent, setRange, setLiveValue, resetZoom, draw: drawLegacy, redraw: requestDraw, isInteracting, _st: st };
+  return { mount, setData, mergeRecent, setRange, setLiveValue, resetZoom, draw: drawLegacy, redraw: requestDraw, isInteracting, _st: st, _test: { historyBounds, currentWindow, clampWin, isLiveEdge, baseWindow, series, onStart, onMove, onEnd } };
 })();
