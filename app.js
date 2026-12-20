@@ -10,7 +10,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.15";
+  const APP_VERSION = "2.0.16";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -329,11 +329,31 @@
     if (el && el.textContent !== text) el.textContent = text;
   }
 
-  function tgLink(cmd) { return "https://t.me/" + TG_BOT + "?text=" + encodeURIComponent(cmd); }
+  function tgLink(cmd) { return "https://t.me/" + TG_BOT + (cmd ? "?text=" + encodeURIComponent(cmd) : ""); }
+  function openTelegram(cmd) {
+    const tgUrl = "tg://resolve?domain=" + TG_BOT + (cmd ? "&text=" + encodeURIComponent(cmd) : "");
+    const webUrl = "https://t.me/" + TG_BOT + (cmd ? "?text=" + encodeURIComponent(cmd) : "");
+    let timer = null;
+    const cancel = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      document.removeEventListener("visibilitychange", cancel);
+      window.removeEventListener("pagehide", cancel);
+      window.removeEventListener("blur", cancel);
+    };
+    document.addEventListener("visibilitychange", cancel);
+    window.addEventListener("pagehide", cancel);
+    window.addEventListener("blur", cancel);
+    timer = setTimeout(() => {
+      const hidden = document.hidden;
+      cancel();
+      if (!hidden) window.location.href = webUrl;
+    }, 900);
+    window.location.href = tgUrl;
+  }
 
   function tgButton(label, cmd, cls) {
     return '<button class="btn direct-cmd ' + (cls || "") + '" type="button" data-cmd="' + esc(cmd) + '">' + esc(label) + "</button>" +
-      '<a class="btn ghost tg-backup" href="' + tgLink(cmd) + '" aria-label="Telegram backup" title="Telegram backup">TG</a>';
+      '<a class="btn ghost tg-backup" data-tg-cmd="' + esc(cmd) + '" href="' + tgLink(cmd) + '" aria-label="Telegram backup" title="Telegram backup">TG</a>';
   }
 
   function renderControl(v) {
@@ -470,7 +490,7 @@
       '<div class="row-val tabular">' + (withSpark ? sparkSVG(p) : "") + '<div style="color:' + col + '">' + signedUsd(s.pnl) + '</div><div class="row-sub" style="color:' + col + '">' + signedPct(s.pct) + "</div></div></div>" +
       (withSell && mint
         ? '<div class="coin-actions"><button class="btn small danger direct-cmd" type="button" data-cmd="' + esc(cmd) + '">Sell now</button>' +
-          '<a class="btn small ghost tg-backup" href="' + tgLink(cmd) + '" aria-label="Telegram backup" title="Telegram backup">TG</a>' +
+          '<a class="btn small ghost tg-backup" data-tg-cmd="' + esc(cmd) + '" href="' + tgLink(cmd) + '" aria-label="Telegram backup" title="Telegram backup">TG</a>' +
           (p.link ? '<a class="btn small ghost" href="' + esc(p.link) + '" target="_blank" rel="noopener">Chart</a>' : "") + "</div>"
         : "") +
       "</div>";
@@ -1140,6 +1160,7 @@
   document.querySelectorAll(".tab-btn").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
   document.querySelectorAll("[data-goto]").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.goto)));
   $("avatarBtn").addEventListener("click", () => switchTab("account"));
+  if ($("bellBtn")) $("bellBtn").addEventListener("click", (e) => { e.preventDefault(); openTelegram(""); });
 
   document.querySelectorAll(".seg-btn").forEach((btn) =>
     btn.addEventListener("click", () => {
@@ -1161,6 +1182,12 @@
   );
 
   document.addEventListener("click", (e) => {
+    const tgA = e.target.closest && e.target.closest(".tg-backup");
+    if (tgA) {
+      e.preventDefault();
+      openTelegram(tgA.getAttribute("data-tg-cmd") || "");
+      return;
+    }
     const direct = e.target.closest && e.target.closest(".direct-cmd");
     if (direct) {
       e.preventDefault();
