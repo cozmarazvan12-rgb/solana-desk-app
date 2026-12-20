@@ -10,7 +10,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.9";
+  const APP_VERSION = "2.0.13";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -406,16 +406,46 @@
       return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
     });
     const ey = span > 0 ? Math.round((H - pad - ((entry - lo) / span) * (H - 2 * pad)) * 10) / 10 : H / 2;
+    let d = "M " + xy[0][0] + " " + xy[0][1];
+    for (let i = 0; i < xy.length - 1; i++) {
+      const p0 = xy[Math.max(i - 1, 0)], p1 = xy[i], p2 = xy[i + 1], p3 = xy[Math.min(i + 2, xy.length - 1)];
+      const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+      const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+      d += " C " + c1x.toFixed(1) + " " + c1y.toFixed(1) + ", " + c2x.toFixed(1) + " " + c2y.toFixed(1) + ", " + p2[0] + " " + p2[1];
+    }
     const last = xy[xy.length - 1];
     const gid = "sg" + (++sparkGradSeq);
+    const grid = [12, 24, 36].map((y) =>
+      '<line x1="0" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="rgba(255,255,255,0.10)" stroke-width="0.6" vector-effect="non-scaling-stroke"/>'
+    ).join("");
     return '<svg class="spark ' + (up ? "up" : "down") + '" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" width="' + W + '" height="' + H +
       '" aria-hidden="true" focusable="false">' +
-      '<line x1="' + pad + '" x2="' + (W - pad) + '" y1="' + ey + '" y2="' + ey + '" stroke="rgba(142,142,147,0.45)" stroke-width="0.75" stroke-dasharray="2 2"/>' +
-      '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + col + '" stop-opacity="0.38"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></linearGradient></defs>' +
-      '<polygon fill="url(#' + gid + ')" stroke="none" points="' + xy[0][0] + "," + H + " " + xy.map((q) => q[0] + "," + q[1]).join(" ") + " " + last[0] + "," + H + '"/>' +
-      '<polyline fill="none" stroke="' + col + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" points="' +
-      xy.map((q) => q[0] + "," + q[1]).join(" ") + '"/>' +
-      '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="1.8" fill="' + col + '"/></svg>';
+      '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + col + '" stop-opacity="0.28"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></linearGradient></defs>' +
+      grid +
+      '<line x1="0" x2="' + W + '" y1="' + ey + '" y2="' + ey + '" stroke="rgba(142,142,147,0.35)" stroke-width="0.6" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>' +
+      '<path d="' + d + " L " + last[0] + " " + H + " L " + xy[0][0] + " " + H + ' Z" fill="url(#' + gid + ')" stroke="none"/>' +
+      '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' +
+      '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="1.6" fill="' + col + '"/></svg>';
+  }
+
+  function layoutSparks() {
+    const list = $("myCoinsList");
+    if (!list) return;
+    list.querySelectorAll(".coin-row").forEach((r) => {
+      const main = r.querySelector(".coin-main");
+      const entry = r.querySelector(".entry-info");
+      const spark = r.querySelector(".spark");
+      if (!main || !entry || !spark) return;
+      const rg = document.createRange();
+      rg.selectNodeContents(entry);
+      const eb = rg.getBoundingClientRect();
+      const mb = main.getBoundingClientRect();
+      if (eb.width > 0 && mb.right > eb.right) {
+        spark.style.setProperty("--spark-w", Math.max(68, Math.round(mb.right - eb.right)) + "px");
+      } else {
+        spark.style.removeProperty("--spark-w");
+      }
+    });
   }
 
   function openRow(p, withSell, withSpark) {
@@ -531,11 +561,14 @@
     const st = String(v.deskState || "").toLowerCase();
     const key = st === "running" ? "running" : st === "stopped" ? "stopped" : "paused";
     const [label, cls] = DESK_STATUS[key];
-    for (const id of ["deskStatePill", "navDeskState"]) {
+    for (const id of ["deskStatePill", "navDeskState", "navDeskStateInline"]) {
       const el = $(id);
       if (!el) continue;
       setText(el, label);
-      const cn = (id === "navDeskState" ? "desk-status-badge nav-status" : "desk-state-pill desk-status-badge") + " st-" + cls;
+      const base = id === "navDeskStateInline"
+        ? "desk-status-badge nav-status nav-status-inline"
+        : (id === "navDeskState" ? "desk-status-badge nav-status" : "desk-state-pill desk-status-badge");
+      const cn = base + " st-" + cls;
       if (el.className !== cn) el.className = cn;
       if (el.dataset.state !== key) el.dataset.state = key;
     }
@@ -552,12 +585,30 @@
     let pct = v.todayPct;
     const startBal = v.mult > 0 ? v.equity / v.mult : 0;
     if (startBal > 0) pct = ((eq - startBal) / startBal) * 100;
+    const pctStr = (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%";
     const pctEl = $("todayPct");
-    setText(pctEl, (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%");
+    setText(pctEl, pctStr);
     pctEl.classList.toggle("neg", pct < 0);
-    setText($("multPill"), v.mult.toFixed(2) + "×");
+    const navPctEl = $("navPct");
+    if (navPctEl) {
+      setText(navPctEl, pctStr);
+      navPctEl.classList.toggle("neg", pct < 0);
+    }
+    const liveMult = startBal > 0 ? eq / startBal : v.mult;
+    const multStr = liveMult.toFixed(2) + "×";
+    setText($("multPill"), multStr);
+    const navMultEl = $("navMult");
+    if (navMultEl) {
+      setText(navMultEl, multStr);
+      navMultEl.classList.toggle("mult-neg", liveMult < 1);
+    }
     renderDeskStatus(v);
     $("paperPill").classList.toggle("hidden", v.mode !== "PAPER");
+    const navPaperEl = $("navPaper");
+    if (navPaperEl) {
+      setText(navPaperEl, v.mode || "PAPER");
+      navPaperEl.classList.toggle("hidden", v.mode !== "PAPER");
+    }
     $("livePxPill").classList.toggle("hidden", !(v.open.length && Date.now() - state.dexOkAt < 10000));
 
     const s = state.stateDoc || v.doc;
@@ -581,6 +632,7 @@
     setText($("myCoinsCount"), String(v.open.length));
     pruneSparks(v.open);
     setHTML($("myCoinsList"), v.open.length ? v.open.map((p) => openRow(p, true, true)).join("") : '<div class="empty-row">No open positions</div>');
+    layoutSparks();
 
     // Copy -> Coins
     setText($("copyOpenCount"), String(v.open.length));
@@ -624,21 +676,28 @@
     ui.dirty = true;
     if (!ui.raf) ui.raf = raf(flushRender);
   }
-  // v2.0.11: show the balance beside the top-left avatar while the main balance is scrolled away
+  // v2.0.13: show the balance + live meta beside the top-left avatar while the main balance is scrolled away
   function updateNavBalance() {
+    const wrap = $("navBalanceWrap");
     const navBal = $("navBalance");
     const block = document.querySelector("#tab-home .balance-block");
     const nav = document.querySelector(".navbar");
-    if (!navBal || !block) return;
+    if (!wrap || !block) return;
     const homeActive = !!document.querySelector("#tab-home.active");
     const navBottom = nav ? nav.getBoundingClientRect().bottom : 0;
     const rect = block.getBoundingClientRect();
     const away = homeActive ? rect.bottom <= navBottom + 2 : (window.scrollY || document.documentElement.scrollTop || 0) > 40;
-    if (navBal.classList.contains("show") !== away) navBal.classList.toggle("show", away);
-    navBal.setAttribute("aria-hidden", away ? "false" : "true");
+    if (wrap.classList.contains("show") !== away) wrap.classList.toggle("show", away);
+    wrap.setAttribute("aria-hidden", away ? "false" : "true");
+    if (navBal) {
+      if (navBal.classList.contains("show") !== away) navBal.classList.toggle("show", away);
+      navBal.setAttribute("aria-hidden", away ? "false" : "true");
+    }
+    if (nav && nav.classList.contains("has-nav-bal") !== away) nav.classList.toggle("has-nav-bal", away);
   }
   window.addEventListener("scroll", updateNavBalance, { passive: true });
-  window.addEventListener("resize", updateNavBalance);
+  window.addEventListener("resize", () => { updateNavBalance(); layoutSparks(); });
+  window.addEventListener("orientationchange", () => setTimeout(() => { updateNavBalance(); layoutSparks(); }, 80));
   document.addEventListener("click", () => setTimeout(updateNavBalance, 0));
 
   window.addEventListener("scroll", () => {

@@ -483,10 +483,66 @@ body { background: transparent; }
 }
 .nav-balance.show { opacity: 1; transform: none; }
 
-/* v2.0.12: keep the My Coins sparkline compact in portrait, enlarge it in landscape */
+/* v2.0.13: keep v2.0.11 My Coins row and sparkline height (18px);
+   stretch the sparkline horizontally toward the coin text. */
 .spark { width: 68px; height: 18px; }
+.spark polyline, .spark line, .spark path { vector-effect: non-scaling-stroke; }
+.coin-main > div:first-child { flex: 0 0 auto; }
+.coin-main { gap: 24px; }
 @media (orientation: landscape) and (min-width: 700px), (min-width: 900px) {
-  .spark { width: 220px; height: 48px; margin-bottom: 4px; }
-  .spark polyline { stroke-width: 2.2; vector-effect: non-scaling-stroke; }
-  .spark line { vector-effect: non-scaling-stroke; }
+  .coin-main > .row-val { flex: 1 1 auto; min-width: 0; }
+  .coin-main > .row-val > .spark { width: 100%; max-width: 100%; margin-left: auto; height: 18px; }
+}
+@media (orientation: portrait) {
+  .coin-main > .row-val > .spark {
+    width: var(--spark-w, 68px) !important;
+    max-width: none;
+    height: 18px;
+    margin-left: calc(68px - var(--spark-w, 68px));
+    margin-right: 0;
+  }
+}
+
+/* v2.0.13: sticky header meta (percentage, multiplier, PAPER, and portrait inline status) */
+.nav-balance-wrap {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  opacity: 0; transform: translateY(-4px); pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.nav-balance-wrap.show { opacity: 1; transform: none; pointer-events: auto; }
+.nav-balance-wrap .nav-balance { opacity: 1; transform: none; }
+.nav-meta { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; }
+.nav-meta .today-pct { font-size: 13px; }
+.nav-meta .mult-pill { font-size: 11px; padding: 2px 7px; }
+.nav-meta .paper-pill { font-size: 10px; padding: 2px 7px; }
+.nav-meta .mult-neg { background: rgba(255, 69, 58, 0.16); color: var(--red); }
+.nav-balance-wrap.show, .nav-balance-wrap.show .nav-balance { opacity: 1 !important; transform: none !important; }
+
+/* v2.0.13: move percentage, multiplier and PAPER from the main balance into the sticky header */
+#tab-home .balance-row > .paper-pill,
+#tab-home .balance-meta > .today-pct,
+#tab-home .balance-meta > .mult-pill { display: none !important; }
+
+.nav-status-inline { display: none; }
+
+@media (orientation: landscape) {
+  .nav-balance-wrap { flex-direction: row; align-items: center; gap: 10px; }
+}
+
+@media (orientation: portrait) {
+  .navbar { align-items: center; min-height: 0; }
+  .navbar .nav-actions { padding-top: 0; align-items: flex-start; }
+  .navbar .nav-actions .nav-status, .navbar .nav-actions .ver-pill { margin-top: 7px; }
+  .nav-balance-wrap { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .nav-meta { font-size: 11px; gap: 4px; }
+  .nav-meta .today-pct { font-size: 11px; }
+  .nav-meta .mult-pill { font-size: 10px; padding: 1px 5px; }
+  .nav-meta .paper-pill { font-size: 9px; padding: 1px 5px; }
+  .nav-status-inline { display: inline-flex; align-items: center; font-size: 8.5px; padding: 1px 5px; letter-spacing: 0; }
+  .navbar:has(.nav-balance-wrap.show) #navDeskState,
+  .navbar.has-nav-bal #navDeskState { display: none !important; }
+  .navbar:has(.nav-balance-wrap.show) .nav-actions,
+  .navbar.has-nav-bal .nav-actions { align-self: flex-start; }
+  .navbar:has(.nav-balance-wrap.show) #verPill,
+  .navbar.has-nav-bal #verPill { position: relative; top: -14px; }
 }
