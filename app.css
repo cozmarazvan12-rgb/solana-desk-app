@@ -473,3 +473,12 @@ body::before {
 .navbar .avatar-btn { width: 34px; height: 34px; min-width: 34px; flex: 0 0 34px; border-radius: 50%; }
 body { background: transparent; }
 .brand-avatar { object-fit: contain; background: #06030d; }
+
+/* v2.0.11: balance next to the avatar once the main balance scrolls out of view */
+.nav-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.nav-balance {
+  font-size: 17px; font-weight: 650; color: var(--text); white-space: nowrap;
+  opacity: 0; transform: translateY(-4px); pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.nav-balance.show { opacity: 1; transform: none; }

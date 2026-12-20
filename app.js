@@ -547,6 +547,7 @@
     const eq = liveEquity(v);
 
     setOdometer(eq);
+    setText($("navBalance"), usd(eq));
     // today% recomputed from live equity against the desk's implied start balance
     let pct = v.todayPct;
     const startBal = v.mult > 0 ? v.equity / v.mult : 0;
@@ -623,6 +624,23 @@
     ui.dirty = true;
     if (!ui.raf) ui.raf = raf(flushRender);
   }
+  // v2.0.11: show the balance beside the top-left avatar while the main balance is scrolled away
+  function updateNavBalance() {
+    const navBal = $("navBalance");
+    const block = document.querySelector("#tab-home .balance-block");
+    const nav = document.querySelector(".navbar");
+    if (!navBal || !block) return;
+    const homeActive = !!document.querySelector("#tab-home.active");
+    const navBottom = nav ? nav.getBoundingClientRect().bottom : 0;
+    const rect = block.getBoundingClientRect();
+    const away = homeActive ? rect.bottom <= navBottom + 2 : (window.scrollY || document.documentElement.scrollTop || 0) > 40;
+    if (navBal.classList.contains("show") !== away) navBal.classList.toggle("show", away);
+    navBal.setAttribute("aria-hidden", away ? "false" : "true");
+  }
+  window.addEventListener("scroll", updateNavBalance, { passive: true });
+  window.addEventListener("resize", updateNavBalance);
+  document.addEventListener("click", () => setTimeout(updateNavBalance, 0));
+
   window.addEventListener("scroll", () => {
     ui.scrolling = true;
     clearTimeout(ui.scrollTimer);
