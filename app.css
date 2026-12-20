@@ -482,3 +482,11 @@ body { background: transparent; }
   transition: opacity 0.18s ease, transform 0.18s ease;
 }
 .nav-balance.show { opacity: 1; transform: none; }
+
+/* v2.0.12: keep the My Coins sparkline compact in portrait, enlarge it in landscape */
+.spark { width: 68px; height: 18px; }
+@media (orientation: landscape) and (min-width: 700px), (min-width: 900px) {
+  .spark { width: 220px; height: 48px; margin-bottom: 4px; }
+  .spark polyline { stroke-width: 2.2; vector-effect: non-scaling-stroke; }
+  .spark line { vector-effect: non-scaling-stroke; }
+}

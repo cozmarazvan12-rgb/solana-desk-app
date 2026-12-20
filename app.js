@@ -392,7 +392,7 @@
   let sparkGradSeq = 0;
   function sparkSVG(p) {
     const pts = sparkPoints(p);
-    const W = 68, H = 18, pad = 2;
+    const W = 220, H = 48, pad = 3;
     const entry = num(p.entry_price) > 0 ? num(p.entry_price) : pts[0];
     const up = pts[pts.length - 1] >= entry;
     const col = up ? "#00d35a" : "#ff453a";
@@ -408,7 +408,7 @@
     const ey = span > 0 ? Math.round((H - pad - ((entry - lo) / span) * (H - 2 * pad)) * 10) / 10 : H / 2;
     const last = xy[xy.length - 1];
     const gid = "sg" + (++sparkGradSeq);
-    return '<svg class="spark ' + (up ? "up" : "down") + '" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H +
+    return '<svg class="spark ' + (up ? "up" : "down") + '" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" width="' + W + '" height="' + H +
       '" aria-hidden="true" focusable="false">' +
       '<line x1="' + pad + '" x2="' + (W - pad) + '" y1="' + ey + '" y2="' + ey + '" stroke="rgba(142,142,147,0.45)" stroke-width="0.75" stroke-dasharray="2 2"/>' +
       '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + col + '" stop-opacity="0.38"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></linearGradient></defs>' +
