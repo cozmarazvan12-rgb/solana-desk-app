@@ -518,10 +518,14 @@ body { background: transparent; }
 .nav-meta .mult-neg { background: rgba(255, 69, 58, 0.16); color: var(--red); }
 .nav-balance-wrap.show, .nav-balance-wrap.show .nav-balance { opacity: 1 !important; transform: none !important; }
 
-/* v2.0.13: move percentage, multiplier and PAPER from the main balance into the sticky header */
+/* v2.0.14: main-balance pills visible at top, fade out while the sticky header balance is shown */
 #tab-home .balance-row > .paper-pill,
-#tab-home .balance-meta > .today-pct,
-#tab-home .balance-meta > .mult-pill { display: none !important; }
+#tab-home .balance-meta { opacity: 1; transition: opacity 0.18s ease; }
+body.has-nav-bal #tab-home .balance-row > .paper-pill,
+body.has-nav-bal #tab-home .balance-meta { opacity: 0; pointer-events: none; }
+/* v2.0.14: no duplicate status in the top navbar while at the top */
+#navDeskState { transition: opacity 0.18s ease; }
+body:not(.has-nav-bal) #navDeskState { opacity: 0; visibility: hidden; pointer-events: none; }
 
 .nav-status-inline { display: none; }
 

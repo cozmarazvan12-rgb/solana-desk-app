@@ -10,7 +10,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.13";
+  const APP_VERSION = "2.0.14";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -694,6 +694,7 @@
       navBal.setAttribute("aria-hidden", away ? "false" : "true");
     }
     if (nav && nav.classList.contains("has-nav-bal") !== away) nav.classList.toggle("has-nav-bal", away);
+    if (document.body.classList.contains("has-nav-bal") !== away) document.body.classList.toggle("has-nav-bal", away);
   }
   window.addEventListener("scroll", updateNavBalance, { passive: true });
   window.addEventListener("resize", () => { updateNavBalance(); layoutSparks(); });
