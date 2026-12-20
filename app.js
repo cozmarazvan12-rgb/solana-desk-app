@@ -10,7 +10,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.14";
+  const APP_VERSION = "2.0.15";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -354,9 +354,11 @@
   // ---------------- v2.0.3 MyCoins sparklines ----------------
   // Per-position price history kept in memory: server "spark" (prices table + entry) merged
   // with live DexScreener ticks, capped at SPARK_CAP points. Pure string building, no layout reads.
-  const SPARK_CAP = 24;
-  const sparkHist = new Map(); // position key -> { base: number[], pts: number[] }
+  const SPARK_CAP = 48;
+  const LIVE_CAP = 40;
+  const sparkHist = new Map(); // position key -> { base: sig, basePts: number[], liveTicks: number[] }
   function sparkKey(p) { return String(p.id !== undefined ? p.id : p.mint); }
+  function sparkSame(a, b) { return Math.abs(a - b) <= Math.max(a, b) * 1e-9; }
   function sparkPoints(p) {
     const key = sparkKey(p);
     const base = Array.isArray(p.spark) ? p.spark.map(Number).filter((n) => isFinite(n) && n > 0) : [];
@@ -365,24 +367,30 @@
     if (!h) {
       // older snapshots without "spark": start the line at the entry price
       const e0 = num(p.entry_price);
-      h = { base: baseSig, pts: base.length ? base.slice() : (e0 > 0 ? [e0] : []) };
+      h = { base: baseSig, basePts: base.length ? base.slice() : (e0 > 0 ? [e0] : []), liveTicks: [] };
       sparkHist.set(key, h);
     } else if (baseSig && baseSig !== h.base) {
-      // server history advanced: adopt it, then keep any newer live ticks that came after
-      const tail = h.pts.length ? h.pts[h.pts.length - 1] : 0;
-      h.pts = base.slice();
+      // v2.0.15: server history advanced -> adopt it, but KEEP live ticks collected in memory
+      h.basePts = base.slice();
       h.base = baseSig;
-      if (tail > 0 && h.pts[h.pts.length - 1] !== tail) h.pts.push(tail);
+      h.snaps = (h.snaps || 0) + 1;
+      const lastB = h.basePts[h.basePts.length - 1];
+      while (h.liveTicks.length && lastB > 0 && sparkSame(h.liveTicks[0], lastB)) h.liveTicks.shift();
     }
     const live = livePrice(p);
-    if (live > 0 && (!h.pts.length || Math.abs(h.pts[h.pts.length - 1] - live) > live * 1e-9)) h.pts.push(live);
-    if (!h.pts.length) {
-      const e = num(p.entry_price);
-      if (e > 0) h.pts.push(e, live > 0 ? live : e);
+    const lt = h.liveTicks;
+    if (live > 0 && (!lt.length || !sparkSame(lt[lt.length - 1], live))) {
+      lt.push(live);
+      if (lt.length > LIVE_CAP) lt.splice(0, lt.length - LIVE_CAP);
     }
-    if (h.pts.length === 1) h.pts.push(h.pts[0]);
-    if (h.pts.length > SPARK_CAP) h.pts = h.pts.slice(h.pts.length - SPARK_CAP);
-    return h.pts;
+    let pts = h.basePts.concat(lt);
+    if (!pts.length) {
+      const e = num(p.entry_price);
+      if (e > 0) pts = [e, live > 0 ? live : e];
+    }
+    if (pts.length === 1) pts.push(pts[0]);
+    if (pts.length > SPARK_CAP) pts = pts.slice(pts.length - SPARK_CAP);
+    return pts;
   }
   function pruneSparks(open) {
     if (!sparkHist.size) return;
