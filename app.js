@@ -84,6 +84,19 @@
     return "$" + n.toPrecision(3);
   }
   const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Bucharest", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+  // v2.0.10: exact simulated entry price + entry time (with seconds, Romania time)
+  const entryTimeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Bucharest", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  function entryPriceFmt(v) {
+    const n = num(v);
+    if (!n) return "$0";
+    return "$" + n.toLocaleString("en-US", { maximumSignificantDigits: 8, useGrouping: false });
+  }
+  function entryInfo(p) {
+    const parts = [];
+    if (num(p.entry_price) > 0) parts.push("entry " + entryPriceFmt(p.entry_price));
+    if (num(p.opened_at) > 0) parts.push("intrare " + entryTimeFmt.format(num(p.opened_at) * 1000));
+    return parts.join(" · ");
+  }
 
   function cleanLabel(v) {
     if (v === null || v === undefined) return "";
@@ -414,7 +427,8 @@
     const col = s.pnl >= 0 ? "#00d35a" : "#ff453a";
     return '<div class="coin-row" data-mint="' + esc(mint) + '">' +
       '<div class="coin-main"><div><div class="row-title">' + esc(name) + "</div>" +
-      '<div class="row-sub">' + usd(p.size_usd) + " · entry " + priceFmt(p.entry_price) + " · now " + priceFmt(s.px) + (trader ? " · " + esc(trader) : "") + "</div></div>" +
+      '<div class="row-sub">' + usd(p.size_usd) + " · now " + priceFmt(s.px) + (trader ? " · " + esc(trader) : "") + "</div>" +
+      '<div class="row-sub entry-info">' + esc(entryInfo(p)) + "</div></div>" +
       '<div class="row-val tabular">' + (withSpark ? sparkSVG(p) : "") + '<div style="color:' + col + '">' + signedUsd(s.pnl) + '</div><div class="row-sub" style="color:' + col + '">' + signedPct(s.pct) + "</div></div></div>" +
       (withSell && mint
         ? '<div class="coin-actions"><button class="btn small danger direct-cmd" type="button" data-cmd="' + esc(cmd) + '">Sell now</button>' +
@@ -429,7 +443,8 @@
     const col = pnl >= 0 ? "#00d35a" : "#ff453a";
     const when = p.closed_at ? timeFmt.format(num(p.closed_at) * 1000) : "";
     return '<div class="list-row"><div><div class="row-title">' + esc(coinName(p)) + "</div>" +
-      '<div class="row-sub">' + esc(when) + (p.exit_reason ? " · " + esc(p.exit_reason) : "") + (cleanLabel(p.source_trader) ? " · " + esc(p.source_trader) : "") + "</div></div>" +
+      '<div class="row-sub">' + (when ? "ieșire " + esc(when) : "") + (p.exit_reason ? " · " + esc(p.exit_reason) : "") + (cleanLabel(p.source_trader) ? " · " + esc(p.source_trader) : "") + "</div>" +
+      '<div class="row-sub entry-info">' + esc(entryInfo(p)) + "</div></div>" +
       '<div class="row-val tabular" style="color:' + col + '">' + signedUsd(pnl) + "</div></div>";
   }
 
@@ -477,14 +492,31 @@
         }).join(""));
   }
 
+  function activityEntry(r) {
+    if (r.kind !== "bought" || !r.mint) return "";
+    const v = view();
+    const all = [].concat(v.open || [], v.sold || []);
+    let best = null, bestGap = 5;
+    for (const p of all) {
+      if (p.mint !== r.mint || !p.opened_at) continue;
+      const gap = Math.abs(num(p.opened_at) - num(r.ts));
+      if (gap <= bestGap) { best = p; bestGap = gap; }
+    }
+    if (best) return entryInfo(best);
+    return num(r.ts) > 0 ? "intrare " + entryTimeFmt.format(num(r.ts) * 1000) : "";
+  }
+
   function renderActivity() {
     const act = state.activity || [];
     const html = (rows) => !rows.length
       ? '<div class="empty-row">Nothing yet tonight</div>'
-      : rows.map((r) =>
-          '<div class="list-row"><div><div class="row-title">' + esc(cleanLabel(r.title) || cleanLabel(r.kind) || "Update") + '</div><div class="row-sub">' +
-          esc(r.subtitle || "") + (r.ts ? " · " + esc(timeFmt.format(num(r.ts) * 1000)) : "") + '</div></div><div class="row-val tabular">' +
-          esc(r.value || "") + "</div></div>").join("");
+      : rows.map((r) => {
+          const ent = activityEntry(r);
+          return '<div class="list-row"><div><div class="row-title">' + esc(cleanLabel(r.title) || cleanLabel(r.kind) || "Update") + '</div><div class="row-sub">' +
+          esc(r.subtitle || "") + (r.ts ? " · " + esc(timeFmt.format(num(r.ts) * 1000)) : "") + '</div>' +
+          (ent ? '<div class="row-sub entry-info">' + esc(ent) + "</div>" : "") + '</div><div class="row-val tabular">' +
+          esc(r.value || "") + "</div></div>";
+        }).join("");
     setHTML($("homeActivityList"), html(act.slice(0, 5)));
     setHTML($("fullActivityList"), html(act));
   }
