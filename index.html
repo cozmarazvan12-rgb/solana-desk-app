@@ -11,7 +11,7 @@
   <title>Grok Bot Desk</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="app.css?v=2.0.17" />
+  <link rel="stylesheet" href="app.css?v=2.0.18" />
 </head>
 <body>
   <!-- Onboarding: shown only when no #d= link and nothing saved -->
@@ -36,7 +36,7 @@
     </div>
     <div class="nav-actions">
       <span class="desk-status-badge nav-status" id="navDeskState" role="status" aria-live="polite"></span>
-      <span class="ver-pill" id="verPill">v2.0.17</span>
+      <span class="ver-pill" id="verPill">v2.0.18</span>
       <button class="nav-btn bell-btn" id="bellBtn" aria-label="Open Telegram" title="Open Telegram">🔔</button>
     </div>
   </header>
@@ -144,7 +144,23 @@
         <div class="kv-row"><span>Mode</span><strong id="accMode">PAPER</strong></div>
         <div class="kv-row"><span>Free Cash</span><strong class="tabular" id="accCash">$0.00</strong></div>
         <div class="kv-row"><span>Plan</span><strong id="accPlan">B</strong></div>
-        <div class="kv-row"><span>App version</span><strong id="accVer">2.0.17</strong></div>
+        <div class="kv-row"><span>App version</span><strong id="accVer">2.0.18</strong></div>
+      </div>
+      <div class="section-header"><span>Trading Mode</span></div>
+      <div class="card mode-card" id="modeCard">
+        <div class="mode-head"><span class="mode-title">Trading Mode</span><span class="paper-pill" id="modeCardPill">PAPER · simulare</span></div>
+        <div class="seg mode-seg" aria-hidden="true">
+          <span class="seg-btn active paper-active" id="modeSegPaper">PAPER</span>
+          <span class="seg-btn" id="modeSegLive">LIVE</span>
+        </div>
+        <div class="mode-status"><span class="dot" id="modeStatusDot" style="background:var(--yellow)"></span><span id="modeStatusTxt">Desk-ul rulează pe <b>PAPER</b> — doar simulare, fără bani reali.</span></div>
+        <div class="mode-form" id="modeForm">
+          <input class="mode-input" id="modeLiveInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder='Scrie "live" pentru LIVE' />
+          <button class="btn mode-start" id="modeStartLive" type="button" disabled>Start LIVE</button>
+        </div>
+        <button class="btn mode-back hidden" id="modeSwitchPaper" type="button">Switch to PAPER</button>
+        <div class="mode-note" id="modeNote">Scrie <b>live</b> în căsuță ca să activezi butonul. Pe LIVE se folosesc bani reali.</div>
+        <div class="mode-limits" id="modeLimits">Limite LIVE: $500 buget · $20–$50/trade · stop -$150/zi</div>
       </div>
       <div class="section-header"><span>Copy Picks</span></div>
       <div class="list-card" id="copyPicksList">
@@ -162,7 +178,7 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <script src="chart.js?v=2.0.17"></script>
-  <script src="app.js?v=2.0.17"></script>
+  <script src="chart.js?v=2.0.18"></script>
+  <script src="app.js?v=2.0.18"></script>
 </body>
 </html>

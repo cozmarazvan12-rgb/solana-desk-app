@@ -10,7 +10,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.17";
+  const APP_VERSION = "2.0.18";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -602,6 +602,72 @@
     }
   }
 
+  // ---------------- v2.0.18 Trading Mode card (purely reactive to desk mode) ----------------
+  function modeLimitsText(v) {
+    const f = freshest();
+    const ll = pick(f.doc, f.other, "live_limits");
+    const fallback = "Limite LIVE: $500 buget · $20–$50/trade · stop -$150/zi";
+    if (!ll || typeof ll !== "object") return fallback;
+    const b = num(ll.budget_usd), t = num(ll.ticket_usd), mn = num(ll.min_buy_usd), cap = num(ll.daily_loss_cap_usd);
+    if (!(b > 0) || !(t > 0)) return fallback;
+    const fmt = (x) => "$" + (Math.round(x * 100) / 100);
+    const range = mn > 0 ? fmt(mn) + "–" + fmt(t) : fmt(t);
+    return "Limite LIVE: " + fmt(b) + " buget · " + range + "/trade · stop -" + fmt(cap > 0 ? cap : 150) + "/zi";
+  }
+
+  function renderModeCard(v) {
+    const card = $("modeCard");
+    if (!card) return;
+    const live = v.mode === "LIVE";
+    card.classList.toggle("mode-card-live", live);
+    const pill = $("modeCardPill");
+    setText(pill, live ? "● LIVE · bani reali" : "PAPER · simulare");
+    pill.classList.toggle("live-pill", live);
+    const sp = $("modeSegPaper"), sl = $("modeSegLive");
+    sp.className = "seg-btn" + (live ? "" : " active paper-active");
+    sl.className = "seg-btn" + (live ? " active live-active" : "");
+    const dot = $("modeStatusDot");
+    dot.className = "dot" + (live ? " red glow-red" : "");
+    dot.style.background = live ? "" : "var(--yellow)";
+    $("modeStatusTxt").innerHTML = live
+      ? "Desk-ul tranzacționează pe <b>LIVE</b> cu SOL real din wallet-ul Desk Bot."
+      : "Desk-ul rulează pe <b>PAPER</b> — doar simulare, fără bani reali.";
+    $("modeForm").classList.toggle("hidden", live);
+    $("modeSwitchPaper").classList.toggle("hidden", !live);
+    $("modeNote").innerHTML = live
+      ? "1 tap și revii imediat pe PAPER (simulare, fără bani reali). Pozițiile LIVE deschise rămân gestionate până le vinzi."
+      : "Scrie <b>live</b> în căsuță ca să activezi butonul. Pe LIVE se folosesc bani reali.";
+    setText($("modeLimits"), modeLimitsText(v));
+    syncModeInput();
+  }
+
+  function syncModeInput() {
+    const inp = $("modeLiveInput"), btn = $("modeStartLive");
+    if (!inp || !btn) return;
+    const ready = inp.value.trim().toLowerCase() === "live";
+    inp.classList.toggle("typed", ready);
+    btn.disabled = !ready;
+    btn.classList.toggle("ready", ready);
+  }
+
+  function bindModeCard() {
+    const inp = $("modeLiveInput"), start = $("modeStartLive"), back = $("modeSwitchPaper");
+    if (!inp || !start || !back) return;
+    inp.addEventListener("input", syncModeInput);
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !start.disabled) { e.preventDefault(); start.click(); } });
+    start.addEventListener("click", async () => {
+      if (inp.value.trim().toLowerCase() !== "live") return;
+      inp.value = "";
+      syncModeInput();
+      // The card only changes when the desk reports the new mode in its live snapshot.
+      await sendDirectCmd("set_mode LIVE LIVE", start);
+    });
+    back.addEventListener("click", async () => {
+      await sendDirectCmd("set_mode PAPER", back);
+    });
+    syncModeInput();
+  }
+
   function render() {
     if (!state.stateDoc && !state.liveDoc) return;
     const v = view();
@@ -631,17 +697,22 @@
       navMultEl.classList.toggle("mult-neg", liveMult < 1);
     }
     renderDeskStatus(v);
-    $("paperPill").classList.toggle("hidden", v.mode !== "PAPER");
-    const navPaperEl = $("navPaper");
-    if (navPaperEl) {
-      setText(navPaperEl, v.mode || "PAPER");
-      navPaperEl.classList.toggle("hidden", v.mode !== "PAPER");
-    }
+    // v2.0.18: header pill always visible — yellow PAPER, red "● LIVE" in LIVE mode
+    const isLiveMode = v.mode === "LIVE";
+    [$("paperPill"), $("navPaper")].forEach((pill) => {
+      if (!pill) return;
+      pill.classList.remove("hidden");
+      setText(pill, isLiveMode ? "● LIVE" : "PAPER");
+      pill.classList.toggle("live-pill", isLiveMode);
+    });
+    renderModeCard(v);
     $("livePxPill").classList.toggle("hidden", !(v.open.length && Date.now() - state.dexOkAt < 10000));
 
     const s = state.stateDoc || v.doc;
     setText($("accHandle"), s.fomo_handle || "--");
     setText($("accMode"), v.mode);
+    const accModeEl = $("accMode");
+    if (accModeEl) { accModeEl.classList.toggle("mode-live-txt", v.mode === "LIVE"); accModeEl.classList.toggle("mode-paper-txt", v.mode !== "LIVE"); }
     setText($("accCash"), usd(v.cash));
     setText($("accPlan"), (v.desk && v.desk.plan) || "B");
     // v2.0.2 metadata only (no visible change): active RPC provider label + Telegram trade alerts status
@@ -965,6 +1036,7 @@
           if (origLabel) btnEl.textContent = origLabel;
         }
         cmdState.inFlight.delete(clean);
+        if (btnEl && btnEl.id === "modeStartLive") syncModeInput(); // v2.0.18: stays disabled until "live" is typed again
       }, 1200);
       return true;
     } catch (_) {
@@ -974,6 +1046,7 @@
         if (origLabel) btnEl.textContent = origLabel;
       }
       cmdState.inFlight.delete(clean);
+      if (btnEl && btnEl.id === "modeStartLive") syncModeInput();
       toast("Direct send failed — tap TG backup");
       return false;
     }
@@ -1180,6 +1253,8 @@
       window.DeskChart.setRange(state.range);
     })
   );
+
+  bindModeCard();
 
   document.addEventListener("click", (e) => {
     const tgA = e.target.closest && e.target.closest(".tg-backup");

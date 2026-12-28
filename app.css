@@ -559,3 +559,28 @@ body:not(.has-nav-bal) #navDeskState { opacity: 0; visibility: hidden; pointer-e
   .navbar:has(.nav-balance-wrap.show) #verPill,
   .navbar.has-nav-bal #verPill { position: relative; top: -14px; }
 }
+
+/* v2.0.18: in-app PAPER/LIVE switcher (Trading Mode card + red LIVE header pill) */
+.paper-pill.live-pill { background: linear-gradient(180deg, rgba(255,69,58,.42), rgba(255,69,58,.16)); color: #ff7a70; border-color: rgba(255,99,88,.75); box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 0 12px rgba(255,69,58,.45); font-weight: 800; }
+.mode-live-txt { color: #ff6b61; } .mode-paper-txt { color: var(--yellow); }
+.mode-card { padding: 16px; }
+.mode-card-live { border-color: rgba(255,99,88,.35); border-top-color: rgba(255,138,128,.55); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 10px 28px rgba(0,0,0,.42), 0 0 26px rgba(255,69,58,.14); }
+.mode-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.mode-title { font-size: 16px; font-weight: 600; }
+.mode-seg { margin-bottom: 12px; }
+.mode-seg .seg-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; font-family: ui-monospace, "SF Mono", monospace; letter-spacing: .02em; }
+.mode-seg .seg-btn.paper-active { background: linear-gradient(180deg, rgba(255,214,10,.34), rgba(255,214,10,.12)); color: var(--yellow); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 2px 8px rgba(0,0,0,.4); }
+.mode-seg .seg-btn.live-active { background: linear-gradient(180deg, rgba(255,69,58,.55), rgba(255,69,58,.25)); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 14px rgba(255,69,58,.4); }
+.mode-status { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--sec); line-height: 1.35; margin-bottom: 12px; }
+.mode-status .dot { margin-top: 5px; flex: 0 0 9px; }
+.mode-status b { color: #fff; }
+.glow-red { background: var(--red); box-shadow: 0 0 8px rgba(255,69,58,.8); }
+.mode-form { display: flex; gap: 8px; }
+.mode-input { flex: 1 1 auto; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: #fff; padding: 0 12px; font-size: 15px; font-family: ui-monospace, "SF Mono", monospace; outline: none; }
+.mode-input.typed { border-color: rgba(255,99,88,.6); box-shadow: 0 0 0 3px rgba(255,69,58,.12); }
+.mode-start { min-height: 44px; padding: 0 16px; background: rgba(255,255,255,.06); color: var(--ter); border: 1px solid rgba(255,255,255,.08); }
+.mode-start.ready { background: linear-gradient(180deg, #ff6b61, #e0342b); color: #fff; border: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 6px 20px rgba(255,69,58,.45); }
+.mode-back { width: 100%; min-height: 46px; background: linear-gradient(180deg, rgba(255,214,10,.30), rgba(255,214,10,.12)); color: var(--yellow); border: 1px solid rgba(255,214,10,.45); font-size: 15px; }
+.mode-note { margin-top: 10px; font-size: 12px; color: var(--sec); line-height: 1.4; }
+.mode-note b { color: #fff; font-family: ui-monospace, "SF Mono", monospace; }
+.mode-limits { margin-top: 8px; padding-top: 8px; border-top: 0.5px solid rgba(255,255,255,.08); font-size: 11.5px; color: var(--ter); font-variant-numeric: tabular-nums; }

@@ -1,6 +1,6 @@
-/* Service worker v2.0.17 - network-first with a timeout, offline fallback from cache.
+/* Service worker v2.0.18 - network-first with a timeout, offline fallback from cache.
    Never blocks boot on a slow network, never caches cross-origin data (GitHub / ntfy / DexScreener). */
-const CACHE = "desk-app-v2.0.17";
+const CACHE = "desk-app-v2.0.18";
 const SHELL = ["./"];
 const NET_TIMEOUT_MS = 6000;
 
