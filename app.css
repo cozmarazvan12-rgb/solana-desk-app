@@ -487,9 +487,18 @@ body { background: transparent; }
    stretch the sparkline horizontally toward the coin text. */
 .spark { width: 68px; height: 18px; }
 .spark polyline, .spark line, .spark path { vector-effect: non-scaling-stroke; }
-.coin-main > div:first-child { flex: 0 0 auto; }
+/* v2.0.17: long trader names (e.g. "Financial Improv") must not push the sparkline + PnL
+   past the right edge of the card on narrow phones. The left text block may shrink and
+   its lines truncate with an ellipsis; the right column never shrinks. */
+.coin-main > div:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.coin-main > div:first-child > .row-title,
+.coin-main > div:first-child > .row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coin-main > .row-val { flex-shrink: 0; }
+.coin-row { overflow: hidden; }
 .coin-main { gap: 24px; }
 @media (orientation: landscape) and (min-width: 700px), (min-width: 900px) {
+  /* v2.0.17: keep the v2.0.13 landscape layout (left text at content width, sparkline takes the rest) */
+  .coin-main > div:first-child { flex: 0 1 auto; }
   .coin-main > .row-val { flex: 1 1 auto; min-width: 0; }
   .coin-main > .row-val > .spark { width: 100%; max-width: 100%; margin-left: auto; height: 18px; }
 }
