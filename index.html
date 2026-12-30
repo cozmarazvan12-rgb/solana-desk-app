@@ -11,7 +11,7 @@
   <title>Grok Bot Desk</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="app.css?v=2.0.18" />
+  <link rel="stylesheet" href="app.css?v=2.0.19" />
 </head>
 <body>
   <!-- Onboarding: shown only when no #d= link and nothing saved -->
@@ -36,7 +36,7 @@
     </div>
     <div class="nav-actions">
       <span class="desk-status-badge nav-status" id="navDeskState" role="status" aria-live="polite"></span>
-      <span class="ver-pill" id="verPill">v2.0.18</span>
+      <span class="ver-pill" id="verPill">v2.0.19</span>
       <button class="nav-btn bell-btn" id="bellBtn" aria-label="Open Telegram" title="Open Telegram">🔔</button>
     </div>
   </header>
@@ -71,6 +71,23 @@
         <button class="range-btn" data-range="1D">1D</button>
         <button class="range-btn" data-range="1W">1W</button>
         <button class="range-btn" data-range="ALL">ALL</button>
+      </div>
+
+      <!-- v2.0.19: Solana congestion indicator -->
+      <div class="card network-card net-unknown" id="networkCard" lang="ro" role="status" aria-live="polite">
+        <div class="network-head">
+          <span class="network-dot" aria-hidden="true"></span>
+          <span class="network-title">Rețea Solana: <strong id="networkStatus">Date indisponibile</strong></span>
+          <span class="network-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        </div>
+        <div class="network-row tabular">
+          <span>Taxă de prioritate estimată</span>
+          <strong id="networkFee">—</strong>
+        </div>
+        <div class="network-row network-sub tabular">
+          <span id="networkShare">Estimare după taxele pump.fun și PumpSwap</span>
+          <span id="networkUpdated">Se așteaptă date</span>
+        </div>
       </div>
 
       <!-- Start / Pause control via Telegram -->
@@ -144,7 +161,7 @@
         <div class="kv-row"><span>Mode</span><strong id="accMode">PAPER</strong></div>
         <div class="kv-row"><span>Free Cash</span><strong class="tabular" id="accCash">$0.00</strong></div>
         <div class="kv-row"><span>Plan</span><strong id="accPlan">B</strong></div>
-        <div class="kv-row"><span>App version</span><strong id="accVer">2.0.18</strong></div>
+        <div class="kv-row"><span>App version</span><strong id="accVer">2.0.19</strong></div>
       </div>
       <div class="section-header"><span>Trading Mode</span></div>
       <div class="card mode-card" id="modeCard">
@@ -178,7 +195,7 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <script src="chart.js?v=2.0.18"></script>
-  <script src="app.js?v=2.0.18"></script>
+  <script src="chart.js?v=2.0.19"></script>
+  <script src="app.js?v=2.0.19"></script>
 </body>
 </html>

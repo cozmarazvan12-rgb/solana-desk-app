@@ -10,7 +10,7 @@
    - iPhone Add to Home Screen handling of the private #d= link */
 (function () {
   "use strict";
-  const APP_VERSION = "2.0.18";
+  const APP_VERSION = "2.0.19";
   const LS_TOKEN = "desk_app_token";
   const LS_DATA_PATH = "desk_data_path";
   const TG_BOT = "Razz250_bot";
@@ -668,6 +668,36 @@
     syncModeInput();
   }
 
+  // v2.0.19: read-only Solana congestion indicator
+  const networkTimeFmt = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  function renderNetwork() {
+    const card = $("networkCard");
+    if (!card) return;
+    const candidates = [state.stateDoc, state.liveDoc]
+      .map(d => d && d.network_congestion)
+      .filter(d => d && typeof d === "object");
+    candidates.sort((a, b) => num(b.updated_at) - num(a.updated_at));
+    const n = candidates[0];
+    const labels = { calm: "Liniștită", busy: "Aglomerată", very_busy: "Foarte aglomerată" };
+    const ts = n ? num(n.updated_at) : 0;
+    const age = ts ? Math.max(0, Math.floor(Date.now() / 1000 - ts)) : 0;
+    let level = n && labels[n.level] ? n.level : "unknown";
+    let label = level === "unknown" ? "Date indisponibile" : labels[level];
+    if (n && ts && age > 90) { level = "unknown"; label = "Date vechi"; }
+    card.className = "card network-card net-" + level.replace("_", "-");
+    setText($("networkStatus"), label);
+    if (!n || level === "unknown" || n.priority_fee_lamports == null) {
+      setText($("networkFee"), "—");
+      setText($("networkShare"), "Estimare după taxele rețelei");
+      setText($("networkUpdated"), ts ? "Ultima actualizare " + networkTimeFmt.format(ts * 1000) : "Se așteaptă date");
+      return;
+    }
+    const sol = num(n.priority_fee_lamports) / 1e9;
+    setText($("networkFee"), "≈ " + sol.toLocaleString("ro-RO", { maximumSignificantDigits: 3 }) + " SOL/tranzacție");
+    setText($("networkShare"), num(n.nonzero_slots) + " din " + num(n.total_slots) + " sloturi cu taxe");
+    setText($("networkUpdated"), "Actualizat la " + networkTimeFmt.format(ts * 1000));
+  }
+
   function render() {
     if (!state.stateDoc && !state.liveDoc) return;
     const v = view();
@@ -726,6 +756,7 @@
     }
 
     renderControl(v);
+    renderNetwork();
 
     // Home: My Coins (open only)
     setText($("myCoinsCount"), String(v.open.length));
@@ -1341,5 +1372,6 @@
     loop(pollLiveFast, () => (document.hidden ? 20000 : (laneHealthy() ? 4000 : 2000)));
     loop(pollDex, () => (document.hidden ? 15000 : 1000));
   }
+  setInterval(renderNetwork, 5000);
   window.DeskApp = { version: APP_VERSION, state, view, render, lane, sparkPoints, sparkSVG, liveTopic, cmdTopic, signCmd, sendDirectCmd, sha256Hex, sha256Fallback };
 })();
