@@ -146,11 +146,18 @@ window.DeskChart = (function () {
     const vis = pts.filter((p) => p.ts >= win.t0 && p.ts <= win.t1).map((p) => p.value);
     vis.push(valueAt(pts, win.t0), valueAt(pts, win.t1));
     let minV = Math.min.apply(null, vis), maxV = Math.max.apply(null, vis);
-    if (maxV - minV < 1e-9) { minV -= 0.5; maxV += 0.5; }
+    // v2.0.20: history keeps fractional cents, while the live balance is rounded to cents.
+    // A visible variation below one cent is drawn as a flat, centered line.
+    const isFlat = maxV - minV < 0.01 - 1e-7;
+    if (isFlat) {
+      const mid = (minV + maxV) / 2;
+      minV = mid - 0.5; maxV = mid + 0.5;
+    }
     const padTop = 22, padBot = 22;
-    const yOf = (v) => {
+    const yOf = (v, axis = false) => {
       const range = maxV - minV;
       if (!isFinite(range) || range <= 0 || !isFinite(v)) return h / 2;
+      if (isFlat && !axis) return h / 2;
       const y = h - padBot - ((v - minV) / range) * (h - padTop - padBot);
       return isFinite(y) ? y : h / 2;
     };
@@ -180,7 +187,7 @@ window.DeskChart = (function () {
     ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillStyle = "rgba(235,235,245,0.38)";
     let prevLbl = "";
     for (let k = 0; k < 4; k++) {
-      const v = minV + ((maxV - minV) * k) / 3, y = Math.round(yOf(v)) + 0.5;
+      const v = minV + ((maxV - minV) * k) / 3, y = Math.round(yOf(v, true)) + 0.5;
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
       const lbl = fmtAx(v); if (lbl !== prevLbl && Math.abs(y - liveY) > 14 && y > 8 && y < h - 14) { ctx.fillText(lbl, w - 4, y - 7); prevLbl = lbl; }
     }
@@ -203,7 +210,8 @@ window.DeskChart = (function () {
     if (last.ts >= win.t1) linePts.push({ ts: win.t1, value: valueAt(pts, win.t1) });
     else if (last.ts > win.t0) linePts.push(last);
 
-    const isUp = valueAt(pts, Math.min(win.t1, last.ts)) >= startV;
+    const endV = valueAt(pts, Math.min(win.t1, last.ts));
+    const isUp = endV >= startV || startV - endV < 0.01 - 1e-7;
     const stroke = isUp ? "#00d35a" : "#ff453a";
     const rgb = isUp ? "0,211,90" : "255,69,58";
     const grad = ctx.createLinearGradient(0, padTop, 0, h - padBot + 18);
